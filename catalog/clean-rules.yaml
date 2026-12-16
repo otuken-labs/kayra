@@ -1,0 +1,95 @@
+# Declarative developer bloat & cache cleaning rules (Alaz engine)
+# Risk levels: zero | low | medium | high
+whitelist:
+  paths:
+    - "~/Library/Application Support/Spotify"
+    - "~/Library/Caches/com.spotify.client"
+    - "~/.local/share/mise/installs"
+    - "~/.local/share/fnm"
+    - "~/.ssh"
+    - "~/.gnupg"
+
+rules:
+  - id: xcode-derived-data
+    category: ios
+    name: Xcode DerivedData
+    description: Intermediate build products and module indexes rebuilt automatically by Xcode.
+    platforms: [macos]
+    paths:
+      - "~/Library/Developer/Xcode/DerivedData"
+    risk: zero
+    auto_rebuild: true
+
+  - id: xcode-device-support
+    category: ios
+    name: iOS DeviceSupport Symbols
+    description: Cached debug symbols copied from connected physical iOS devices.
+    platforms: [macos]
+    paths:
+      - "~/Library/Developer/Xcode/iOS DeviceSupport"
+    risk: zero
+    auto_rebuild: true
+
+  - id: xcode-archives
+    category: ios
+    name: Xcode Archives
+    description: Archived .xcarchive builds (keep if you need historical dSYM symbols).
+    platforms: [macos]
+    paths:
+      - "~/Library/Developer/Xcode/Archives"
+    risk: medium
+    auto_rebuild: false
+
+  - id: gradle-caches
+    category: android
+    name: Gradle Caches & Daemons
+    description: Cached Gradle JAR/AAR transforms and wrapper distributions.
+    platforms: [macos, linux, windows]
+    paths:
+      - "~/.gradle/caches"
+      - "~/.gradle/daemon"
+      - "~/.gradle/wrapper/dists"
+    risk: zero
+    auto_rebuild: true
+
+  - id: nuget-packages
+    category: dotnet
+    name: NuGet Local Package Cache
+    description: Local .NET NuGet packages and v3 HTTP cache.
+    platforms: [macos, linux, windows]
+    paths:
+      - "~/.nuget/packages"
+      - "~/.local/share/NuGet/v3-cache"
+    risk: low
+    auto_rebuild: true
+
+  - id: npm-cache
+    category: javascript
+    name: npm HTTP & Tarball Cache
+    description: Cached npm registry tarballs.
+    platforms: [macos, linux, windows]
+    paths:
+      - "~/.npm/_cacache"
+    risk: zero
+    auto_rebuild: true
+
+  - id: pip-cache
+    category: python
+    name: Python pip Wheel Cache
+    description: Cached Python wheels and HTTP downloads.
+    platforms: [macos, linux]
+    paths:
+      - "~/Library/Caches/pip"
+      - "~/.cache/pip"
+    risk: zero
+    auto_rebuild: true
+
+  - id: vscode-cached-vsix
+    category: ide
+    name: VS Code Cached Extension Packages
+    description: Downloaded extension archives retained after installation.
+    platforms: [macos]
+    paths:
+      - "~/Library/Application Support/Code/CachedExtensionVSIXs"
+    risk: zero
+    auto_rebuild: true

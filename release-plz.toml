@@ -1,0 +1,20 @@
+# release-plz configuration (https://release-plz.dev)
+[workspace]
+changelog_update = true
+git_release_enable = true
+git_release_draft = true
+publish = false # Flip to true when ready for crates.io publication
+
+[changelog]
+commit_parsers = [
+  { message = "^feat", group = "Added" },
+  { message = "^fix", group = "Fixed" },
+  { message = "^perf", group = "Performance" },
+  { message = "^revert", group = "Removed" },
+  { message = "^docs", skip = true },
+  { message = "^style", skip = true },
+  { message = "^refactor", skip = true },
+  { message = "^test", skip = true },
+  { message = "^chore", skip = true },
+  { message = "^ci", skip = true },
+]

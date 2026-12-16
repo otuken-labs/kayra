@@ -1,0 +1,72 @@
+# Curated developer environment presets (community-extensible)
+presets:
+  - id: minimal
+    name: Minimal Core
+    description: Fast shell, polyglot runtime manager (mise), ripgrep, lazygit, and Starship prompt.
+    platforms: [macos, linux, windows]
+    brew_formulae:
+      - mise
+      - starship
+      - ripgrep
+      - lazygit
+      - tmux
+      - ncdu
+    brew_casks:
+      - ghostty
+    mise_tools:
+      node: "24"
+      uv: "latest"
+
+  - id: web
+    name: Fullstack Web / TypeScript
+    description: Node.js LTS, pnpm, modern web CLI tools, and container support.
+    platforms: [macos, linux, windows]
+    brew_formulae:
+      - mise
+      - starship
+      - ripgrep
+      - lazygit
+      - docker-compose
+    brew_casks:
+      - ghostty
+      - visual-studio-code
+    mise_tools:
+      node: "24"
+      pnpm: "12"
+
+  - id: mobile
+    name: Mobile Development (iOS / Android / React Native)
+    description: Watchman, Java 17 (Zulu), Ruby + CocoaPods, Node.js, and pnpm for React Native & native builds.
+    platforms: [macos]
+    brew_formulae:
+      - mise
+      - watchman
+      - openssl@3
+      - libyaml
+      - gmp
+      - libffi
+    brew_casks:
+      - ghostty
+    mise_tools:
+      node: "24"
+      pnpm: "12"
+      java: "zulu-17"
+      ruby: "3.4"
+
+  - id: systems
+    name: Systems & Backend (Rust / .NET / Python)
+    description: Rust stable, .NET LTS/STS, Python 3 + uv, and fast terminal utilities.
+    platforms: [macos, linux, windows]
+    brew_formulae:
+      - mise
+      - ripgrep
+      - lazygit
+      - ncdu
+    brew_casks:
+      - ghostty
+      - zed
+    mise_tools:
+      rust: "stable"
+      dotnet: "10"
+      python: "3"
+      uv: "latest"

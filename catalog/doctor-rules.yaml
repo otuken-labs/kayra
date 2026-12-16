@@ -1,0 +1,26 @@
+# Declarative environment doctor rules
+checks:
+  - id: core-tools
+    name: Core CLI Toolchain
+    platforms: [macos, linux, windows]
+    description: Verifies core developer CLI tools (git, mise, package manager) are reachable on PATH.
+
+  - id: macos-gui-shims
+    name: macOS GUI Shim Symlinks
+    platforms: [macos]
+    description: Ensures Xcode and Android Studio GUI build phases can resolve mise-managed node, npm, npx, pnpm, and pod.
+
+  - id: macos-system-java
+    name: macOS System Java Symlink
+    platforms: [macos]
+    description: Verifies /Library/Java/JavaVirtualMachines links to the active mise JDK for /usr/libexec/java_home.
+
+  - id: starship-cache
+    name: Starship Init Cache
+    platforms: [macos, linux]
+    description: Verifies cached shell prompt init file (~/.cache/starship/init.zsh) when Starship is installed.
+
+  - id: container-runtime
+    name: Container Runtime & Virtiofs Safety
+    platforms: [macos, linux, windows]
+    description: Checks Podman/Docker availability and warns on macOS /Volumes circular virtiofs mounts.
