@@ -52,6 +52,30 @@ rules:
     risk: zero
     auto_rebuild: true
 
+  - id: android-ndk-legacy
+    category: android
+    name: Legacy Android NDK Versions
+    description: Older Android NDK side-by-side toolchains (preserves the newest installed version).
+    platforms: [macos, linux, windows]
+    paths:
+      - "~/Library/Android/sdk/ndk"
+      - "~/Android/Sdk/ndk"
+    risk: low
+    auto_rebuild: false
+    keep_latest: 1
+
+  - id: android-build-tools-legacy
+    category: android
+    name: Legacy Android SDK Build-Tools
+    description: Older Android SDK build-tools versions (preserves the newest installed version).
+    platforms: [macos, linux, windows]
+    paths:
+      - "~/Library/Android/sdk/build-tools"
+      - "~/Android/Sdk/build-tools"
+    risk: low
+    auto_rebuild: false
+    keep_latest: 1
+
   - id: nuget-packages
     category: dotnet
     name: NuGet Local Package Cache

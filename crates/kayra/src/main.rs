@@ -9,6 +9,7 @@ use otuken_alaz::CleanProfile;
 use otuken_core::fs_utils::ensure_valid_cwd;
 use otuken_core::platform;
 
+use crate::modules::clean::CleanOptions;
 use crate::modules::setup::SetupOptions;
 use crate::modules::tweaks::{TweaksMode, TweaksOptions};
 use crate::modules::update::UpdateOptions;
@@ -95,6 +96,24 @@ enum Commands {
         /// Optional custom clean-rules YAML file.
         #[arg(long)]
         rules: Option<PathBuf>,
+        /// Comma-separated categories or rule IDs to include (e.g. ios, npm-cache).
+        #[arg(long)]
+        only: Option<String>,
+        /// Comma-separated categories or rule IDs to exclude.
+        #[arg(long)]
+        skip: Option<String>,
+        /// Copy matched files into a timestamped backup directory before deleting.
+        #[arg(long, value_name = "DIR")]
+        backup_to: Option<PathBuf>,
+        /// Opt-in workspace root to scan for stale Cargo target/ directories.
+        #[arg(long, value_name = "DIR")]
+        rust_targets: Option<PathBuf>,
+        /// Minimum age in days for stale Cargo target/ directories (default: 14).
+        #[arg(long, default_value_t = 14)]
+        min_age_days: u64,
+        /// Opt-in inspection/pruning of dangling Podman/Docker images & build cache (never prunes volumes).
+        #[arg(long)]
+        containers: bool,
         /// Execute deletions instead of dry-run preview.
         #[arg(long)]
         apply: bool,
@@ -158,61 +177,88 @@ async fn main() -> Result<()> {
             let host = KayraTuiHost::new(info.clone(), handle);
             tokio::task::spawn_blocking(move || kayra_tui::run(info, &host)).await?
         }
-        Some(Commands::Setup {
+        Some(command) => dispatch(command, &info, cli.json).await,
+    }
+}
+
+async fn dispatch(
+    command: Commands,
+    info: &otuken_core::model::PlatformInfo,
+    json: bool,
+) -> Result<()> {
+    match command {
+        Commands::Setup {
             list,
             preset,
             catalog,
             dry_run,
             apply,
             yes,
-        }) => {
+        } => {
             let effective_dry_run = dry_run || !apply;
             modules::setup::run(
-                &info,
+                info,
                 SetupOptions {
                     preset_id: if list { None } else { preset },
                     catalog_path: catalog,
                     dry_run: effective_dry_run,
                     yes,
-                    json: cli.json,
+                    json,
                 },
             )
             .await
         }
-        Some(Commands::Update {
+        Commands::Update {
             check,
             apply,
             only,
             skip,
             yes,
             history,
-        }) => {
+        } => {
             let dry_run = check || !apply;
             modules::update::run(
-                &info,
+                info,
                 UpdateOptions {
                     dry_run,
                     only,
                     skip,
                     yes,
                     history,
-                    json: cli.json,
+                    json,
                 },
             )
             .await
         }
-        Some(Commands::Clean {
+        Commands::Clean {
             profile,
             rules,
+            only,
+            skip,
+            backup_to,
+            rust_targets,
+            min_age_days,
+            containers,
             apply,
-        }) => modules::clean::run(profile.into(), rules.as_deref(), !apply, cli.json),
-        Some(Commands::Doctor { fix }) => modules::doctor::run(&info, fix, cli.json),
-        Some(Commands::Backup {
+        } => modules::clean::run(&CleanOptions {
+            profile: profile.into(),
+            rules_path: rules,
+            only,
+            skip,
+            backup_to,
+            rust_targets,
+            min_age_days,
+            containers,
+            dry_run: !apply,
+            json,
+        }),
+        Commands::Doctor { fix } => modules::doctor::run(info, fix, json),
+        Commands::Backup {
             output,
             include_ssh,
             apply,
-        }) => modules::backup::run(&info, output.as_deref(), include_ssh, !apply, cli.json),
-        Some(Commands::Tweaks {
+        } => modules::backup::run(info, output.as_deref(), include_ssh, !apply, json),
+        Commands::Tweaks {
             list,
             only,
             skip,
@@ -221,30 +267,40 @@ async fn main() -> Result<()> {
             apply,
             revert,
             list_backups,
-        }) => {
-            let mode = if list_backups {
-                TweaksMode::ListBackups
-            } else if let Some(backup) = revert {
-                TweaksMode::Revert(backup)
-            } else if let Some(layout) = dock {
-                TweaksMode::Dock { layout, apply }
-            } else if list {
-                TweaksMode::List
-            } else if apply {
-                TweaksMode::Apply
-            } else {
-                TweaksMode::Diff
-            };
+        } => {
+            let mode = resolve_tweaks_mode(list, list_backups, apply, revert, dock);
             modules::tweaks::run(
-                &info,
+                info,
                 &TweaksOptions {
                     mode,
                     only,
                     skip,
                     catalog_path: catalog,
-                    json: cli.json,
+                    json,
                 },
             )
         }
+    }
+}
+
+fn resolve_tweaks_mode(
+    list: bool,
+    list_backups: bool,
+    apply: bool,
+    revert: Option<PathBuf>,
+    dock: Option<PathBuf>,
+) -> TweaksMode {
+    if list_backups {
+        TweaksMode::ListBackups
+    } else if let Some(backup) = revert {
+        TweaksMode::Revert(backup)
+    } else if let Some(layout) = dock {
+        TweaksMode::Dock { layout, apply }
+    } else if list {
+        TweaksMode::List
+    } else if apply {
+        TweaksMode::Apply
+    } else {
+        TweaksMode::Diff
     }
 }

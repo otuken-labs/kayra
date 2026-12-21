@@ -9,6 +9,7 @@ use tokio::runtime::Handle;
 
 use crate::modules::{
     self,
+    clean::CleanOptions,
     setup::SetupOptions,
     tweaks::{TweaksMode, TweaksOptions},
     update::UpdateOptions,
@@ -94,7 +95,22 @@ impl TuiHost for KayraTuiHost {
                     },
                 ))
             }
-            TuiAction::RunCleanDryRun => modules::clean::run(CleanProfile::Safe, None, true, false),
+            TuiAction::ApplyCleanSafe { rule_ids } => modules::clean::run(&CleanOptions {
+                profile: CleanProfile::Safe,
+                rules_path: None,
+                only: if rule_ids.is_empty() {
+                    None
+                } else {
+                    Some(rule_ids.join(","))
+                },
+                skip: None,
+                backup_to: None,
+                rust_targets: None,
+                min_age_days: 14,
+                containers: false,
+                dry_run: false,
+                json: false,
+            }),
             TuiAction::RunDoctor => modules::doctor::run(&platform, false, false),
             TuiAction::RunBackupDryRun => modules::backup::run(&platform, None, false, true, false),
             TuiAction::ApplyTweaks { only } => modules::tweaks::run(

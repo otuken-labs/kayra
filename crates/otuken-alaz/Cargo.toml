@@ -12,6 +12,8 @@ repository.workspace = true
 anyhow.workspace = true
 otuken-core.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+walkdir.workspace = true
 
 [lints]
 workspace = true
