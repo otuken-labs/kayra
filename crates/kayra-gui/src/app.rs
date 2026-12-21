@@ -3,17 +3,18 @@ use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AsyncApp, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div, px, rgb,
-    rgba,
+    AnyElement, AsyncApp, Context, Div, FocusHandle, FontWeight, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    WeakEntity, Window, div, px, rgb, rgba,
 };
 use otuken_alaz::CleanProfile;
 use otuken_core::fs_utils::format_bytes;
 use otuken_core::model::{CheckStatus, DiagnosticItem};
 use otuken_core::platform;
+use otuken_core::self_update::ReleaseCheck;
 
 use crate::backend::{self, LoadedModuleData};
-use crate::state::{GuiModule, GuiState, PendingAction, StatusFilter};
+use crate::state::{ActionKind, GuiModule, GuiState, PendingAction, StatusFilter};
 use crate::theme::{
     ACCENT_AMBER, ACCENT_CYAN, BG_CANVAS, BG_CARD, BG_ROW_HOVER, BG_ROW_SELECTED, BG_SIDEBAR,
     BG_SURFACE, BORDER_STRONG, BORDER_SUBTLE, BtnKind, STATUS_ERR, STATUS_OK, STATUS_SKIP,
@@ -21,19 +22,223 @@ use crate::theme::{
     risk_color, risk_label, small_badge, status_color, status_glyph, status_label, status_tint,
     ui_button,
 };
+#[cfg(target_os = "macos")]
+use crate::tray::{MacOsTray, TrayCommand};
 
 pub struct KayraApp {
     state: GuiState,
+    focus_handle: FocusHandle,
+    #[cfg(target_os = "macos")]
+    tray: Option<MacOsTray>,
 }
 
 impl KayraApp {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let info = platform::detect();
+        let focus_handle = cx.focus_handle();
+        #[cfg(target_os = "macos")]
+        let tray = MacOsTray::new();
+
         let app = Self {
             state: GuiState::new(info),
+            focus_handle,
+            #[cfg(target_os = "macos")]
+            tray,
         };
         app.spawn_refresh_all(cx);
+        Self::spawn_check_self_update(cx);
+        #[cfg(target_os = "macos")]
+        if app.tray.is_some() {
+            Self::spawn_tray_poller(cx);
+        }
         app
+    }
+
+    fn spawn_check_self_update(cx: &mut Context<Self>) {
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let check = bg.spawn(async move { backend::check_self_update() }).await;
+            if let Some(info) = check {
+                let _ = this.update(cx, |app, cx| {
+                    app.state.release_check = Some(info);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    #[cfg(target_os = "macos")]
+    fn spawn_tray_poller(cx: &mut Context<Self>) {
+        let timer_bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            loop {
+                timer_bg.timer(Duration::from_millis(150)).await;
+                let keep_going = this.update(cx, |app, cx| {
+                    let Some(tray) = &app.tray else {
+                        return;
+                    };
+                    if let Some(cmd) = tray.poll_command() {
+                        match cmd {
+                            TrayCommand::OpenWindow => {
+                                cx.activate(true);
+                            }
+                            TrayCommand::RefreshAll => {
+                                cx.activate(true);
+                                app.state.set_module(GuiModule::Overview);
+                                app.refresh_active(cx);
+                            }
+                            TrayCommand::Quit => {
+                                cx.quit();
+                            }
+                        }
+                    }
+                });
+                if keep_going.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn sync_tray_status(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(tray) = &self.tray {
+            let (_, pending_updates, _, _) = self.state.module(GuiModule::Update).status_counts();
+            let reclaimable = self.state.clean_meta.total_reclaimable_bytes;
+            tray.update_status(pending_updates, reclaimable);
+        }
+    }
+
+    fn handle_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = event.keystroke.key.as_str();
+        if key == "escape" && self.state.pending_action.is_some() {
+            self.state.pending_action = None;
+            cx.notify();
+            return;
+        }
+        if event.keystroke.modifiers.platform {
+            match key {
+                "1" => {
+                    self.state.set_module(GuiModule::Overview);
+                    cx.notify();
+                }
+                "2" => {
+                    self.state.set_module(GuiModule::Setup);
+                    cx.notify();
+                }
+                "3" => {
+                    self.state.set_module(GuiModule::Update);
+                    cx.notify();
+                }
+                "4" => {
+                    self.state.set_module(GuiModule::Clean);
+                    cx.notify();
+                }
+                "5" => {
+                    self.state.set_module(GuiModule::Doctor);
+                    cx.notify();
+                }
+                "6" => {
+                    self.state.set_module(GuiModule::Backup);
+                    cx.notify();
+                }
+                "7" => {
+                    self.state.set_module(GuiModule::Tweaks);
+                    cx.notify();
+                }
+                "r" if !self.state.action_running => {
+                    self.refresh_active(cx);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn render_update_banner(&self, check: &ReleaseCheck, cx: &mut Context<Self>) -> Div {
+        let check_clone = check.clone();
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .px_6()
+            .py_2()
+            .bg(rgba(0xf59e_0b1f))
+            .border_b_1()
+            .border_color(rgb(ACCENT_AMBER))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(ACCENT_AMBER))
+                            .child("✦"),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(TEXT_PRIMARY))
+                            .child(format!(
+                                "Kayra v{} is available (current: v{})",
+                                check.latest_version, check.current_version
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        ui_button(
+                            "banner-self-update-btn",
+                            "Update Now",
+                            BtnKind::Primary,
+                            true,
+                            self.state.action_running,
+                        )
+                        .when(!self.state.action_running, |b| {
+                            b.on_click(cx.listener(move |this, _, _, cx| {
+                                this.state.pending_action = Some(PendingAction {
+                                    kind: ActionKind::SelfUpdate(check_clone.clone()),
+                                    module: GuiModule::Overview,
+                                    title: format!(
+                                        "Update Kayra to v{}",
+                                        check_clone.latest_version
+                                    ),
+                                    description: format!(
+                                        "Upgrade Kayra from v{} to v{} ({}).",
+                                        check_clone.current_version,
+                                        check_clone.latest_version,
+                                        check_clone.install_method.as_str()
+                                    ),
+                                    targets: vec![check_clone.release_url.clone()],
+                                });
+                                cx.notify();
+                            }))
+                        }),
+                    )
+                    .child(
+                        ui_button("banner-dismiss-btn", "×", BtnKind::Ghost, true, false).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.state.update_banner_dismissed = true;
+                                cx.notify();
+                            }),
+                        ),
+                    ),
+            )
     }
 
     const fn module_icon(module: GuiModule) -> &'static str {
@@ -125,6 +330,9 @@ impl KayraApp {
                     Err(err) => {
                         app.state.modules[module.index()].apply_result(Err(err));
                     }
+                }
+                if matches!(module, GuiModule::Update | GuiModule::Clean) {
+                    app.sync_tray_status();
                 }
                 cx.notify();
             });
@@ -321,7 +529,7 @@ impl KayraApp {
             .w(px(236.))
             .flex_shrink_0()
             .h_full()
-            .bg(rgb(BG_SIDEBAR))
+            .bg(rgba(0x1014_1dd8))
             .border_r_1()
             .border_color(rgb(BORDER_SUBTLE))
             .pt(px(40.))
@@ -374,7 +582,20 @@ impl KayraApp {
                                 cx.notify();
                             })),
                     )
-                    .child(div().text_xs().text_color(rgb(TEXT_DIM)).child(host_badge)),
+                    .child(div().text_xs().text_color(rgb(TEXT_DIM)).child(host_badge))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(div().size(px(6.)).rounded_full().bg(rgb(STATUS_OK)))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child("Menu bar active · ⌘1–7 · ⌘R"),
+                            ),
+                    ),
             )
     }
 
@@ -2695,7 +2916,16 @@ impl Render for KayraApp {
             .flex_1()
             .h_full()
             .min_w_0()
-            .child(self.render_header(cx));
+            .bg(rgb(BG_CANVAS));
+
+        if let Some(check) = &self.state.release_check
+            && check.update_available
+            && !self.state.update_banner_dismissed
+        {
+            main_area = main_area.child(self.render_update_banner(check, cx));
+        }
+
+        main_area = main_area.child(self.render_header(cx));
 
         if active == GuiModule::Overview {
             main_area = main_area.child(self.render_overview(cx));
@@ -2719,9 +2949,11 @@ impl Render for KayraApp {
 
         let mut root = div()
             .relative()
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(Self::handle_key_down))
             .flex()
             .size_full()
-            .bg(rgb(BG_CANVAS))
+            .bg(rgba(0x0b0e_14eb))
             .text_color(rgb(TEXT_PRIMARY))
             .child(self.render_sidebar(cx))
             .child(main_area);

@@ -14,6 +14,9 @@ use otuken_core::history::{HistoryEntry, append_entry, default_history_path, rea
 use otuken_core::model::{
     AppPresetBundle, CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo, PlatformKind,
 };
+use otuken_core::self_update::{
+    InstallMethod, ReleaseCheck, check_latest_release, open_release_page,
+};
 use otuken_core::setup::{
     InstalledInventory, default_custom_presets_path, default_selection_path, save_custom_preset,
     save_selection_file,
@@ -390,6 +393,11 @@ pub fn load_module_data(
     }
 }
 
+/// Check GitHub Releases for a newer Kayra version.
+pub fn check_self_update() -> Option<ReleaseCheck> {
+    check_latest_release(env!("CARGO_PKG_VERSION")).ok()
+}
+
 /// Load recent history entries (newest first).
 #[must_use]
 pub fn load_history() -> Vec<HistoryEntry> {
@@ -606,6 +614,16 @@ where
             let bin = find_kayra_bin()?;
             run_streaming_command(&bin, &["doctor", "--fix"], &mut emit)?;
         }
+        ActionKind::SelfUpdate(check) => match check.install_method {
+            InstallMethod::Homebrew => {
+                let bin = find_kayra_bin()?;
+                run_streaming_command(&bin, &["self-update", "--apply"], &mut emit)?;
+            }
+            InstallMethod::Standalone => {
+                open_release_page(&check.release_url)?;
+                emit(format!("Opened release page: {}", check.release_url));
+            }
+        },
     }
     Ok(())
 }

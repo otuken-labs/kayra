@@ -10,6 +10,7 @@ pub mod fs_utils;
 pub mod history;
 pub mod model;
 pub mod platform;
+pub mod self_update;
 pub mod setup;
 pub mod tweaks;
 pub mod update;

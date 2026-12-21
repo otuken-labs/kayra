@@ -2,9 +2,11 @@ mod app;
 mod backend;
 mod state;
 mod theme;
+mod tray;
 
 use gpui_kit::{
-    AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, px, size,
+    AppContext as _, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
+    WindowOptions, point, px, size,
 };
 use otuken_core::fs_utils::ensure_valid_cwd;
 
@@ -20,9 +22,10 @@ fn main() {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
-                    size(px(1220.), px(780.)),
+                    size(px(1240.), px(790.)),
                     cx,
                 ))),
+                window_background: WindowBackgroundAppearance::Blurred,
                 titlebar: Some(TitlebarOptions {
                     title: None,
                     appears_transparent: true,

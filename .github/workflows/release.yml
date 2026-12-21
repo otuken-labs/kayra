@@ -33,10 +33,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build release binary
-        run: cargo build --release --locked --target ${{ matrix.target }} -p kayra
+      - name: Build release binaries (kayra CLI + kayra-gui)
+        run: cargo build --release --locked --target ${{ matrix.target }} -p kayra -p kayra-gui
 
-      - name: Package archive (macOS)
+      - name: Package CLI archive (macOS)
         shell: bash
         run: |
           TAG="${GITHUB_REF_NAME}"
@@ -46,10 +46,23 @@ jobs:
           cp LICENSE README.md "${STAGE}/"
           tar -czf "${STAGE}.tar.gz" "${STAGE}"
 
+      - name: Package Kayra.app DMG (macOS)
+        shell: bash
+        run: |
+          chmod +x scripts/package-macos-app.sh
+          ./scripts/package-macos-app.sh \
+            --target "${{ matrix.target }}" \
+            --version "${GITHUB_REF_NAME}" \
+            --skip-build \
+            --dmg
+          mv dist/Kayra-*.dmg .
+
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
-          path: kayra-*.tar.gz
+          path: |
+            kayra-*.tar.gz
+            Kayra-*.dmg
 
   publish:
     name: Publish GitHub Release
@@ -66,7 +79,7 @@ jobs:
 
       - name: Generate SHA256SUMS
         working-directory: dist
-        run: sha256sum kayra-* > SHA256SUMS
+        run: sha256sum kayra-* Kayra-* > SHA256SUMS
 
       - name: Create GitHub Release
         env:
