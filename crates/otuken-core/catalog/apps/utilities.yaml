@@ -163,6 +163,32 @@ apps:
     app_bundle: Postman.app
     foss: false
 
+  - id: mas
+    name: mas (App Store CLI)
+    category: utilities
+    description: Mac App Store command-line interface for installing App Store apps.
+    kind: brew_formula
+    package: mas
+    foss: true
+
+  - id: apple-configurator
+    name: Apple Configurator
+    category: utilities
+    description: Apple utility for deploying and managing iOS/iPadOS/tvOS devices (Mac App Store).
+    kind: mas
+    package: "1037126344"
+    app_bundle: Apple Configurator.app
+    foss: false
+
+  - id: logitech-g-hub
+    name: Logitech G HUB
+    category: utilities
+    description: Device configuration and macro suite for Logitech G peripherals.
+    kind: brew_cask
+    package: logitech-g-hub
+    app_bundle: lghub.app
+    foss: false
+
   - id: ca-certificates
     name: ca-certificates
     category: utilities

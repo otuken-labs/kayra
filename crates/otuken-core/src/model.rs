@@ -125,6 +125,7 @@ pub enum AppKind {
     BrewCask,
     BrewFormula,
     Mise,
+    Mas,
 }
 
 impl AppKind {
@@ -134,6 +135,7 @@ impl AppKind {
             Self::BrewCask => "cask",
             Self::BrewFormula => "formula",
             Self::Mise => "mise",
+            Self::Mas => "mas",
         }
     }
 }

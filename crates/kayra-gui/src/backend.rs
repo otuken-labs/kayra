@@ -115,10 +115,14 @@ fn probe_installed_inventory() -> InstalledInventory {
     let mise_tools = capture_stdout("mise", &["ls", "--installed"])
         .map(|s| InstalledInventory::parse_mise_ls(&s))
         .unwrap_or_default();
+    let mas_apps = capture_stdout("mas", &["list"])
+        .map(|s| InstalledInventory::parse_mas_list(&s))
+        .unwrap_or_default();
     let mut inv = InstalledInventory {
         brew_formulae,
         brew_casks,
         mise_tools,
+        mas_apps,
         ..Default::default()
     };
     inv.scan_local_apps_and_binaries();

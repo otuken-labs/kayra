@@ -31,3 +31,21 @@ apps:
     kind: brew_cask
     package: vlc
     foss: true
+
+  - id: spotify
+    name: Spotify
+    category: communication-media
+    description: Music and podcast streaming desktop client.
+    kind: brew_cask
+    package: spotify
+    app_bundle: Spotify.app
+    foss: false
+
+  - id: nvidia-geforce-now
+    name: GeForce NOW
+    category: communication-media
+    description: NVIDIA cloud gaming desktop client for macOS.
+    kind: brew_cask
+    package: nvidia-geforce-now
+    app_bundle: GeForceNOW.app
+    foss: false

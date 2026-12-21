@@ -92,3 +92,12 @@ apps:
     package: android-studio
     app_bundle: Android Studio.app
     foss: false
+
+  - id: xcode
+    name: Xcode
+    category: editors-terminals
+    description: Apple IDE, Swift/Obj-C toolchains, and iOS/macOS simulators (Mac App Store).
+    kind: mas
+    package: "497799835"
+    app_bundle: Xcode.app
+    foss: false

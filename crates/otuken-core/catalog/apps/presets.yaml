@@ -12,12 +12,18 @@ presets:
       - zed
       - visual-studio-code
       - android-studio
+      - xcode
       - rex-app
       - herdr-app
       - obsidian
       - podman
       - podman-desktop
       - postman
+      - apple-configurator
+      - ublock-origin-lite
+      - spotify
+      - logitech-g-hub
+      - nvidia-geforce-now
       - starship
       - lazygit
       - tmux

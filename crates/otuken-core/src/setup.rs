@@ -17,6 +17,8 @@ pub struct InstalledInventory {
     pub brew_formulae: BTreeSet<String>,
     pub brew_casks: BTreeSet<String>,
     pub mise_tools: BTreeMap<String, Vec<String>>,
+    /// Mac App Store Adam IDs parsed from `mas list`.
+    pub mas_apps: BTreeSet<String>,
     /// Lowercased `.app` bundle names discovered in `/Applications` and `~/Applications`.
     pub app_bundles: BTreeSet<String>,
     /// Executable names discovered on `PATH` (plus well-known macOS dirs like `/opt/podman/bin`).
@@ -55,6 +57,17 @@ impl InstalledInventory {
                 .push(version.to_string());
         }
         map
+    }
+
+    /// Parse numeric Mac App Store IDs from `mas list` (`497799835  Xcode (16.2)`).
+    #[must_use]
+    pub fn parse_mas_list(stdout: &str) -> BTreeSet<String> {
+        stdout
+            .lines()
+            .filter_map(|line| line.split_whitespace().next())
+            .filter(|tok| !tok.is_empty() && tok.chars().all(|c| c.is_ascii_digit()))
+            .map(ToOwned::to_owned)
+            .collect()
     }
 
     /// Check whether a Homebrew formula (full tap name or short name) is already installed.
@@ -171,6 +184,18 @@ impl InstalledInventory {
                 } else {
                     self.has_mise_tool(&app.package, ver)
                 }
+            }
+            AppKind::Mas => {
+                if self.mas_apps.contains(&app.package) {
+                    return true;
+                }
+                if let Some(bundle) = &app.app_bundle
+                    && self.app_bundles.contains(&bundle.to_ascii_lowercase())
+                {
+                    return true;
+                }
+                let by_name = format!("{}.app", app.name.to_ascii_lowercase());
+                self.app_bundles.contains(&by_name)
             }
         }
     }
@@ -461,6 +486,11 @@ pub fn build_apps_setup_plan(
                     vec!["mise".into(), "use".into(), "--global".into(), spec],
                 )
             }
+            AppKind::Mas => (
+                "mas",
+                app.package.clone(),
+                vec!["mas".into(), "install".into(), app.package.clone()],
+            ),
         };
         steps.push(SetupStep {
             id: app.id.clone(),
@@ -546,6 +576,7 @@ mod tests {
             brew_formulae: InstalledInventory::parse_brew_list("ripgrep\n"),
             brew_casks: InstalledInventory::parse_brew_list("ghostty\n"),
             mise_tools: InstalledInventory::parse_mise_ls("node 24.24.0\n"),
+            mas_apps: InstalledInventory::parse_mas_list("497799835  Xcode (16.2)\n"),
             app_bundles: ["obsidian.app".to_string()].into_iter().collect(),
             path_binaries: ["podman".to_string()].into_iter().collect(),
         };
@@ -556,10 +587,11 @@ mod tests {
             "node".into(),
             "obsidian".into(),
             "podman".into(),
+            "xcode".into(),
             "zed".into(),
         ];
         let plan = build_apps_setup_plan(&catalog, &ids, &inventory).expect("apps plan");
-        assert_eq!(plan.installed_count(), 5);
+        assert_eq!(plan.installed_count(), 6);
         assert_eq!(plan.pending_count(), 1);
         assert_eq!(
             plan.pending_steps().next().expect("zed").command_line(),

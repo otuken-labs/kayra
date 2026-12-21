@@ -37,16 +37,18 @@ async fn capture_stdout(bin: &str, args: &[&str]) -> String {
 
 /// Detect currently installed Homebrew formulae, Homebrew casks, and `mise` tools in parallel.
 pub async fn detect_inventory() -> InstalledInventory {
-    let (formulae_raw, casks_raw, mise_raw) = tokio::join!(
+    let (formulae_raw, casks_raw, mise_raw, mas_raw) = tokio::join!(
         capture_stdout("brew", &["list", "--formula", "-1"]),
         capture_stdout("brew", &["list", "--cask", "-1"]),
         capture_stdout("mise", &["ls", "--installed"]),
+        capture_stdout("mas", &["list"]),
     );
 
     let mut inv = InstalledInventory {
         brew_formulae: InstalledInventory::parse_brew_list(&formulae_raw),
         brew_casks: InstalledInventory::parse_brew_list(&casks_raw),
         mise_tools: InstalledInventory::parse_mise_ls(&mise_raw),
+        mas_apps: InstalledInventory::parse_mas_list(&mas_raw),
         ..Default::default()
     };
     inv.scan_local_apps_and_binaries();

@@ -42,3 +42,12 @@ apps:
     kind: brew_cask
     package: arc
     foss: false
+
+  - id: ublock-origin-lite
+    name: uBlock Origin Lite
+    category: browsers
+    description: Efficient open-source Safari content blocker (Mac App Store).
+    kind: mas
+    package: "6745342698"
+    app_bundle: uBlock Origin Lite.app
+    foss: true
