@@ -15,7 +15,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
@@ -42,9 +42,9 @@ tokio = { version = "1.44", features = ["macros", "process", "rt-multi-thread", 
 walkdir = "2.5"
 which = "7.0"
 
-otuken-core = { path = "crates/otuken-core", version = "0.1.0" }
-otuken-alaz = { path = "crates/otuken-alaz", version = "0.1.0" }
-kayra-tui = { path = "crates/kayra-tui", version = "0.1.0" }
+otuken-core = { path = "crates/otuken-core", version = "0.2.0" }
+otuken-alaz = { path = "crates/otuken-alaz", version = "0.2.0" }
+kayra-tui = { path = "crates/kayra-tui", version = "0.2.0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
