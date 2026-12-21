@@ -26,9 +26,23 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all -- --check
       - name: Run Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
       - name: Run Tests
-        run: cargo test --workspace
+        run: cargo test
+
+  gui-macos:
+    name: Build & Test GUI (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Clippy (kayra-gui)
+        run: cargo clippy -p kayra-gui --all-targets -- -D warnings
+      - name: Run Tests (kayra-gui)
+        run: cargo test -p kayra-gui
 
   deny:
     name: License & Advisory Audit (cargo-deny)

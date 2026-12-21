@@ -5,6 +5,13 @@ members = [
   "crates/otuken-alaz",
   "crates/kayra-tui",
   "crates/kayra",
+  "crates/kayra-gui",
+]
+default-members = [
+  "crates/otuken-core",
+  "crates/otuken-alaz",
+  "crates/kayra-tui",
+  "crates/kayra",
 ]
 
 [workspace.package]

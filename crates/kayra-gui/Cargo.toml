@@ -1,0 +1,25 @@
+[package]
+name = "kayra-gui"
+description = "Native GPU-accelerated desktop application for Kayra built with GPUI and GPUI Kit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[[bin]]
+name = "kayra-gui"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+gpui-kit = "1.1"
+otuken-alaz.workspace = true
+otuken-core.workspace = true
+serde_json.workspace = true
+which.workspace = true
+
+[lints]
+workspace = true
