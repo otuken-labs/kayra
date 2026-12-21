@@ -4,10 +4,10 @@ use anyhow::{Context, Result};
 
 use crate::model::{CleanCatalog, DockLayout, DoctorCatalog, PresetCatalog, TweakCatalog};
 
-const DEFAULT_PRESETS_YAML: &str = include_str!("../../../catalog/presets.yaml");
-const DEFAULT_CLEAN_RULES_YAML: &str = include_str!("../../../catalog/clean-rules.yaml");
-const DEFAULT_DOCTOR_RULES_YAML: &str = include_str!("../../../catalog/doctor-rules.yaml");
-const DEFAULT_TWEAKS_YAML: &str = include_str!("../../../catalog/tweaks.yaml");
+const DEFAULT_PRESETS_YAML: &str = include_str!("../catalog/presets.yaml");
+const DEFAULT_CLEAN_RULES_YAML: &str = include_str!("../catalog/clean-rules.yaml");
+const DEFAULT_DOCTOR_RULES_YAML: &str = include_str!("../catalog/doctor-rules.yaml");
+const DEFAULT_TWEAKS_YAML: &str = include_str!("../catalog/tweaks.yaml");
 
 /// Load presets from an optional custom path, falling back to the embedded catalog.
 pub fn load_presets(path: Option<&Path>) -> Result<PresetCatalog> {
