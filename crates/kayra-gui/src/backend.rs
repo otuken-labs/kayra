@@ -8,18 +8,22 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 use otuken_alaz::{AlazEngine, CleanProfile, PurgeOptions};
 use otuken_core::backup::{create_snapshot, verify_snapshot};
-use otuken_core::catalog::{load_clean_rules, load_presets, load_tweaks};
+use otuken_core::catalog::{load_apps, load_clean_rules, load_tweaks};
 use otuken_core::fs_utils::{expand_tilde, format_bytes, path_size_bytes};
 use otuken_core::history::{HistoryEntry, append_entry, default_history_path, read_recent};
-use otuken_core::model::{CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo, PlatformKind};
-use otuken_core::setup::InstalledInventory;
+use otuken_core::model::{
+    AppPresetBundle, CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo, PlatformKind,
+};
+use otuken_core::setup::{
+    InstalledInventory, default_custom_presets_path, default_selection_path, save_custom_preset,
+    save_selection_file,
+};
 use otuken_core::tweaks::{
     apply_tweaks, current_backend, default_state_dir, evaluate_tweaks, filter_rules, revert_tweaks,
 };
 
 use crate::state::{
-    ActionKind, BackupMeta, CleanMeta, GuiModule, PackageStatusItem, PendingAction,
-    PresetBreakdown, TweaksMeta,
+    ActionKind, BackupMeta, CleanMeta, GuiModule, PendingAction, SetupMeta, TweaksMeta,
 };
 
 const BACKUP_TARGETS: [&str; 6] = [
@@ -38,7 +42,7 @@ const DEFAULT_BACKUP_ROOT: &str = "~/Backups/kayra";
 pub enum LoadedModuleData {
     Setup {
         report: ModuleReport,
-        breakdowns: BTreeMap<String, PresetBreakdown>,
+        meta: SetupMeta,
     },
     Clean {
         report: ModuleReport,
@@ -111,67 +115,46 @@ fn probe_installed_inventory() -> InstalledInventory {
     let mise_tools = capture_stdout("mise", &["ls", "--installed"])
         .map(|s| InstalledInventory::parse_mise_ls(&s))
         .unwrap_or_default();
-    InstalledInventory {
+    let mut inv = InstalledInventory {
         brew_formulae,
         brew_casks,
         mise_tools,
-    }
+        ..Default::default()
+    };
+    inv.scan_local_apps_and_binaries();
+    inv
 }
 
 fn load_setup_data(platform: &PlatformInfo) -> Result<LoadedModuleData> {
-    let catalog = load_presets(None)?;
+    let catalog = load_apps(None)?;
     let inventory = probe_installed_inventory();
-    let mut breakdowns = BTreeMap::new();
-    let mut items = Vec::new();
+    let mut categories = Vec::new();
+    let mut seen_cats = BTreeSet::new();
+    let mut apps_map = BTreeMap::new();
+    let mut items = Vec::with_capacity(catalog.apps.len());
 
-    for preset in catalog
-        .presets
-        .iter()
-        .filter(|p| p.platforms.is_empty() || p.platforms.contains(&platform.os))
-    {
-        let mut packages = Vec::new();
-        for f in &preset.brew_formulae {
-            packages.push(PackageStatusItem {
-                kind: "formula",
-                name: f.clone(),
-                installed: inventory.has_brew_formula(f),
-            });
+    for app in &catalog.apps {
+        if seen_cats.insert(app.category.clone()) {
+            categories.push(app.category.clone());
         }
-        for c in &preset.brew_casks {
-            packages.push(PackageStatusItem {
-                kind: "cask",
-                name: c.clone(),
-                installed: inventory.has_brew_cask(c),
-            });
-        }
-        for (tool, ver) in &preset.mise_tools {
-            packages.push(PackageStatusItem {
-                kind: "mise",
-                name: format!("{tool}@{ver}"),
-                installed: inventory.has_mise_tool(tool, ver),
-            });
-        }
-        let breakdown = PresetBreakdown { packages };
-        let missing = breakdown.missing_count();
-        let total = breakdown.packages.len();
-        let status = if missing == 0 {
+        let installed = inventory.has_app(app);
+        let status = if installed {
             CheckStatus::Ok
         } else {
             CheckStatus::Warn
         };
-        let message = if missing == 0 {
-            format!("All {total} package(s) installed — {}", preset.description)
+        let message = if installed {
+            format!("Installed — {}", app.description)
         } else {
-            format!("{missing} of {total} missing — {}", preset.description)
+            app.description.clone()
         };
-        breakdowns.insert(preset.id.clone(), breakdown);
+        apps_map.insert(app.id.clone(), app.clone());
         items.push(DiagnosticItem {
-            id: preset.id.clone(),
-            label: preset.name.clone(),
+            id: app.id.clone(),
+            label: app.name.clone(),
             status,
             message,
-            remediation: (missing > 0)
-                .then(|| format!("kayra setup --preset {} --apply", preset.id)),
+            remediation: (!installed).then(|| format!("kayra setup --apps {} --apply", app.id)),
         });
     }
 
@@ -182,8 +165,29 @@ fn load_setup_data(platform: &PlatformInfo) -> Result<LoadedModuleData> {
             platform: platform.clone(),
             items,
         },
-        breakdowns,
+        meta: SetupMeta {
+            categories,
+            selected_category: None,
+            active_preset_id: None,
+            foss_only: false,
+            presets: catalog.presets,
+            apps: apps_map,
+        },
     })
+}
+
+/// Export selected (or installed) app IDs to `~/.config/kayra/setup-selection.yaml`.
+pub fn export_setup_selection(app_ids: &[String]) -> Result<PathBuf> {
+    let path = default_selection_path();
+    save_selection_file(&path, app_ids)?;
+    Ok(path)
+}
+
+/// Save a user-defined custom preset bundle into `~/.config/kayra/custom-presets.yaml`.
+pub fn save_user_custom_preset(bundle: AppPresetBundle) -> Result<PathBuf> {
+    let path = default_custom_presets_path();
+    let _ = save_custom_preset(&path, bundle)?;
+    Ok(path)
 }
 
 fn load_clean_data(platform: &PlatformInfo, profile: CleanProfile) -> Result<LoadedModuleData> {
@@ -568,11 +572,15 @@ where
                 );
             }
         }
-        ActionKind::ApplySetupPreset(preset) => {
+        ActionKind::InstallApps(app_ids) => {
+            if app_ids.is_empty() {
+                bail!("no apps selected to install");
+            }
             let bin = find_kayra_bin()?;
+            let csv = app_ids.join(",");
             run_streaming_command(
                 &bin,
-                &["setup", "--preset", preset, "--apply", "--yes"],
+                &["setup", "--apps", &csv, "--apply", "--yes"],
                 &mut emit,
             )?;
         }

@@ -2,10 +2,13 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{Result, bail};
-use otuken_core::catalog::load_presets;
+use otuken_core::catalog::{load_apps, load_presets};
 use otuken_core::history::{HistoryEntry, append_entry, default_history_path};
 use otuken_core::model::{CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo};
-use otuken_core::setup::{InstalledInventory, SetupPlan, build_setup_plan, resolve_preset};
+use otuken_core::setup::{
+    InstalledInventory, SetupPlan, build_apps_setup_plan, build_setup_plan, load_selection_file,
+    resolve_preset, save_selection_file,
+};
 use tokio::process::Command;
 
 use super::{prompt_confirm, render_report};
@@ -13,6 +16,9 @@ use super::{prompt_confirm, render_report};
 #[derive(Debug, Clone)]
 pub struct SetupOptions {
     pub preset_id: Option<String>,
+    pub apps: Vec<String>,
+    pub file: Option<PathBuf>,
+    pub export: Option<PathBuf>,
     pub catalog_path: Option<PathBuf>,
     pub dry_run: bool,
     pub yes: bool,
@@ -37,11 +43,14 @@ pub async fn detect_inventory() -> InstalledInventory {
         capture_stdout("mise", &["ls", "--installed"]),
     );
 
-    InstalledInventory {
+    let mut inv = InstalledInventory {
         brew_formulae: InstalledInventory::parse_brew_list(&formulae_raw),
         brew_casks: InstalledInventory::parse_brew_list(&casks_raw),
         mise_tools: InstalledInventory::parse_mise_ls(&mise_raw),
-    }
+        ..Default::default()
+    };
+    inv.scan_local_apps_and_binaries();
+    inv
 }
 
 /// Build a read-only preset list [`ModuleReport`] for the host platform.
@@ -229,12 +238,54 @@ async fn apply_plan(platform: &PlatformInfo, plan: &SetupPlan, json: bool) -> Re
 }
 
 pub async fn run(platform: &PlatformInfo, opts: SetupOptions) -> Result<()> {
-    let Some(wanted) = opts.preset_id.as_deref() else {
+    if let Some(export_path) = opts.export.as_deref() {
+        let catalog = load_apps(opts.catalog_path.as_deref())?;
+        let app_ids = if opts.apps.is_empty() {
+            let inventory = detect_inventory().await;
+            catalog
+                .apps
+                .iter()
+                .filter(|app| inventory.has_app(app))
+                .map(|app| app.id.clone())
+                .collect()
+        } else {
+            opts.apps.clone()
+        };
+        save_selection_file(export_path, &app_ids)?;
+        let report = ModuleReport {
+            module: "setup:export".into(),
+            dry_run: false,
+            platform: platform.clone(),
+            items: vec![DiagnosticItem {
+                id: "export".into(),
+                label: "Setup Selection Export".into(),
+                status: CheckStatus::Ok,
+                message: format!(
+                    "exported {} app(s) to {}",
+                    app_ids.len(),
+                    export_path.display()
+                ),
+                remediation: None,
+            }],
+        };
+        return render_report(&report, opts.json);
+    }
+
+    let plan = if let Some(file_path) = opts.file.as_deref() {
+        let selection = load_selection_file(file_path)?;
+        let catalog = load_apps(opts.catalog_path.as_deref())?;
+        let inventory = detect_inventory().await;
+        build_apps_setup_plan(&catalog, &selection.apps, &inventory)?
+    } else if !opts.apps.is_empty() {
+        let catalog = load_apps(opts.catalog_path.as_deref())?;
+        let inventory = detect_inventory().await;
+        build_apps_setup_plan(&catalog, &opts.apps, &inventory)?
+    } else if let Some(wanted) = opts.preset_id.as_deref() {
+        plan_preset(platform, wanted, opts.catalog_path.as_deref()).await?
+    } else {
         let report = list_report(platform, opts.catalog_path.as_deref())?;
         return render_report(&report, opts.json);
     };
-
-    let plan = plan_preset(platform, wanted, opts.catalog_path.as_deref()).await?;
 
     if opts.dry_run || plan.pending_count() == 0 {
         let report = ModuleReport {

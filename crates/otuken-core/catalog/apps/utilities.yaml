@@ -1,0 +1,195 @@
+# Category: Utilities & CLI
+apps:
+  - id: mise
+    name: mise
+    category: utilities
+    description: Polyglot dev tools, env vars, and task runner (replaces nvm/pyenv/rbenv).
+    kind: brew_formula
+    package: mise
+    foss: true
+
+  - id: rectangle
+    name: Rectangle
+    category: utilities
+    description: Open-source macOS window snapping and keyboard tiling utility.
+    kind: brew_cask
+    package: rectangle
+    foss: true
+
+  - id: stats
+    name: Stats
+    category: utilities
+    description: Open-source macOS menu bar system monitor (CPU, GPU, RAM, network).
+    kind: brew_cask
+    package: stats
+    foss: true
+
+  - id: bitwarden
+    name: Bitwarden
+    category: utilities
+    description: Open-source password manager and SSH commit-signing agent.
+    kind: brew_cask
+    package: bitwarden
+    foss: true
+
+  - id: tailscale-app
+    name: Tailscale
+    category: utilities
+    description: Zero-config WireGuard mesh VPN for private devices and servers.
+    kind: brew_cask
+    package: tailscale-app
+    foss: false
+
+  - id: raycast
+    name: Raycast
+    category: utilities
+    description: Extensible macOS launcher, clipboard manager, and workflow hub.
+    kind: brew_cask
+    package: raycast
+    foss: false
+
+  - id: balenaetcher
+    name: balenaEtcher
+    category: utilities
+    description: Open-source OS image flasher for SD cards and USB drives.
+    kind: brew_cask
+    package: balenaetcher
+    foss: true
+
+  - id: transmission
+    name: Transmission
+    category: utilities
+    description: Fast, lightweight open-source native macOS BitTorrent client.
+    kind: brew_cask
+    package: transmission
+    foss: true
+
+  - id: ripgrep
+    name: ripgrep (rg)
+    category: utilities
+    description: Blazing-fast recursive regex search tool respecting .gitignore.
+    kind: brew_formula
+    package: ripgrep
+    binary: rg
+    foss: true
+
+  - id: fd
+    name: fd
+    category: utilities
+    description: Fast, user-friendly alternative to find written in Rust.
+    kind: brew_formula
+    package: fd
+    foss: true
+
+  - id: fzf
+    name: fzf
+    category: utilities
+    description: General-purpose command-line fuzzy finder.
+    kind: brew_formula
+    package: fzf
+    foss: true
+
+  - id: jq
+    name: jq
+    category: utilities
+    description: Lightweight command-line JSON processor.
+    kind: brew_formula
+    package: jq
+    foss: true
+
+  - id: bat
+    name: bat
+    category: utilities
+    description: cat clone with syntax highlighting and Git integration.
+    kind: brew_formula
+    package: bat
+    foss: true
+
+  - id: eza
+    name: eza
+    category: utilities
+    description: Modern, colorful replacement for ls written in Rust.
+    kind: brew_formula
+    package: eza
+    foss: true
+
+  - id: ncdu
+    name: ncdu
+    category: utilities
+    description: Interactive terminal disk usage analyzer.
+    kind: brew_formula
+    package: ncdu
+    foss: true
+
+  - id: watchman
+    name: Watchman
+    category: utilities
+    description: File watching service required by React Native and Metro.
+    kind: brew_formula
+    package: watchman
+    foss: true
+
+  - id: wget
+    name: wget
+    category: utilities
+    description: Non-interactive command-line network downloader.
+    kind: brew_formula
+    package: wget
+    foss: true
+
+  - id: qrencode
+    name: qrencode
+    category: utilities
+    description: Fast command-line QR code generator.
+    kind: brew_formula
+    package: qrencode
+    foss: true
+
+  - id: windows-app
+    name: Windows App
+    category: utilities
+    description: Microsoft Windows App for Remote Desktop (RDP) and Windows 365.
+    kind: brew_cask
+    package: windows-app
+    app_bundle: Windows App.app
+    foss: false
+
+  - id: ca-certificates
+    name: ca-certificates
+    category: utilities
+    description: Mozilla CA certificate bundle used by OpenSSL and TLS tools.
+    kind: brew_formula
+    package: ca-certificates
+    foss: true
+
+  - id: openssl
+    name: OpenSSL 3
+    category: utilities
+    description: Cryptography and SSL/TLS toolkit required by native Ruby/Python builds.
+    kind: brew_formula
+    package: openssl@3
+    foss: true
+
+  - id: libyaml
+    name: libyaml
+    category: utilities
+    description: YAML parser library required for building native Ruby extensions.
+    kind: brew_formula
+    package: libyaml
+    foss: true
+
+  - id: gmp
+    name: GMP
+    category: utilities
+    description: GNU multiple precision arithmetic library for native builds.
+    kind: brew_formula
+    package: gmp
+    foss: true
+
+  - id: libffi
+    name: libffi
+    category: utilities
+    description: Portable Foreign Function Interface library for native gems/wheels.
+    kind: brew_formula
+    package: libffi
+    foss: true

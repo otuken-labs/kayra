@@ -118,6 +118,72 @@ pub struct PresetCatalog {
     pub presets: Vec<Preset>,
 }
 
+/// Package manager backing an entry in `catalog/apps.yaml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppKind {
+    BrewCask,
+    BrewFormula,
+    Mise,
+}
+
+impl AppKind {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::BrewCask => "cask",
+            Self::BrewFormula => "formula",
+            Self::Mise => "mise",
+        }
+    }
+}
+
+/// Single installable app or runtime entry in `catalog/apps.yaml`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppEntry {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub description: String,
+    pub kind: AppKind,
+    pub package: String,
+    #[serde(default)]
+    pub version: Option<String>,
+    /// Optional macOS `.app` bundle name (e.g. `Visual Studio Code.app`) for `/Applications` detection.
+    #[serde(default)]
+    pub app_bundle: Option<String>,
+    /// Optional CLI executable name (e.g. `rg` for `ripgrep`) for `PATH` detection.
+    #[serde(default)]
+    pub binary: Option<String>,
+    #[serde(default)]
+    pub foss: bool,
+}
+
+/// Quick-select preset bundle referencing app IDs from `catalog/apps.yaml`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppPresetBundle {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    #[serde(default)]
+    pub apps: Vec<String>,
+}
+
+/// Root structure of `catalog/apps.yaml` (Ninite / WinUtil-style catalog).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppCatalog {
+    #[serde(default)]
+    pub presets: Vec<AppPresetBundle>,
+    pub apps: Vec<AppEntry>,
+}
+
+/// Exported/imported user selection manifest (`~/.config/kayra/setup-selection.yaml`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SetupSelectionFile {
+    pub version: u32,
+    pub apps: Vec<String>,
+}
+
 /// Whitelist configuration preventing destructive actions on protected paths.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CleanWhitelist {

@@ -10,12 +10,8 @@ env:
 
 jobs:
   check:
-    name: Build & Test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: Build & Test (macos-latest)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -23,7 +19,6 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - name: Check formatting
-        if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all -- --check
       - name: Run Clippy
         run: cargo clippy --all-targets -- -D warnings

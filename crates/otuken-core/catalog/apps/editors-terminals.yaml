@@ -1,0 +1,85 @@
+# Category: Editors & Terminals
+apps:
+  - id: ghostty
+    name: Ghostty
+    category: editors-terminals
+    description: Native GPU-accelerated macOS terminal emulator written in Zig.
+    kind: brew_cask
+    package: ghostty
+    foss: true
+
+  - id: zed
+    name: Zed
+    category: editors-terminals
+    description: High-performance, multiplayer code editor written in Rust (GPUI).
+    kind: brew_cask
+    package: zed
+    foss: true
+
+  - id: visual-studio-code
+    name: VS Code
+    category: editors-terminals
+    description: Extensible code editor with rich language server and debugging support.
+    kind: brew_cask
+    package: visual-studio-code
+    app_bundle: Visual Studio Code.app
+    foss: false
+
+  - id: opencode-desktop
+    name: OpenCode
+    category: editors-terminals
+    description: Open-source AI coding agent desktop client.
+    kind: brew_cask
+    package: opencode-desktop
+    foss: true
+
+  - id: neovim
+    name: Neovim
+    category: editors-terminals
+    description: Hyperextensible Vim-based terminal text editor.
+    kind: brew_formula
+    package: neovim
+    binary: nvim
+    foss: true
+
+  - id: lazygit
+    name: Lazygit
+    category: editors-terminals
+    description: Fast terminal UI for Git commands, rebasing, and staging hunks.
+    kind: brew_formula
+    package: lazygit
+    foss: true
+
+  - id: starship
+    name: Starship
+    category: editors-terminals
+    description: Minimal, blazing-fast customizable shell prompt in Rust.
+    kind: brew_formula
+    package: starship
+    foss: true
+
+  - id: tmux
+    name: tmux
+    category: editors-terminals
+    description: Terminal multiplexer for persistent sessions and split panes.
+    kind: brew_formula
+    package: tmux
+    foss: true
+
+  - id: rex-app
+    name: Rex
+    category: editors-terminals
+    description: Native macOS multi-pane terminal & session manager powered by libghostty.
+    kind: brew_cask
+    package: rex-app
+    app_bundle: Rex.app
+    foss: false
+
+  - id: herdr-app
+    name: Herdr
+    category: editors-terminals
+    description: Open-source macOS workspace and agent session orchestrator.
+    kind: brew_cask
+    package: herdr-app
+    app_bundle: Herdr.app
+    foss: true

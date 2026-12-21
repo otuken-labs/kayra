@@ -1,0 +1,44 @@
+# Category: Browsers
+apps:
+  - id: zen
+    name: Zen Browser
+    category: browsers
+    description: Privacy-focused Firefox-based browser with vertical tabs and workspaces.
+    kind: brew_cask
+    package: zen
+    app_bundle: Zen.app
+    foss: true
+
+  - id: firefox
+    name: Firefox
+    category: browsers
+    description: Open-source web browser with strong privacy defaults and DevTools.
+    kind: brew_cask
+    package: firefox
+    foss: true
+
+  - id: brave-browser
+    name: Brave
+    category: browsers
+    description: Chromium-based browser with built-in ad and tracker blocking.
+    kind: brew_cask
+    package: brave-browser
+    app_bundle: Brave Browser.app
+    foss: true
+
+  - id: google-chrome
+    name: Chrome
+    category: browsers
+    description: Google Chromium web browser for web development and testing.
+    kind: brew_cask
+    package: google-chrome
+    app_bundle: Google Chrome.app
+    foss: false
+
+  - id: arc
+    name: Arc
+    category: browsers
+    description: Workspace-oriented Chromium browser designed for macOS.
+    kind: brew_cask
+    package: arc
+    foss: false

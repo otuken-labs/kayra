@@ -1,0 +1,33 @@
+# Category: Communication & Media
+apps:
+  - id: obsidian
+    name: Obsidian
+    category: communication-media
+    description: Local-first Markdown knowledge base and personal wiki.
+    kind: brew_cask
+    package: obsidian
+    foss: false
+
+  - id: slack
+    name: Slack
+    category: communication-media
+    description: Team messaging and workspace collaboration client.
+    kind: brew_cask
+    package: slack
+    foss: false
+
+  - id: discord
+    name: Discord
+    category: communication-media
+    description: Voice, video, and community chat platform.
+    kind: brew_cask
+    package: discord
+    foss: false
+
+  - id: vlc
+    name: VLC
+    category: communication-media
+    description: Open-source cross-platform multimedia player.
+    kind: brew_cask
+    package: vlc
+    foss: true

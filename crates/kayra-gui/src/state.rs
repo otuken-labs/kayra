@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use otuken_alaz::CleanProfile;
 use otuken_core::fs_utils::format_bytes;
 use otuken_core::history::HistoryEntry;
-use otuken_core::model::{CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo, RiskLevel};
+use otuken_core::model::{
+    AppEntry, AppPresetBundle, CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo, RiskLevel,
+};
 
 /// Navigation sections in the Kayra desktop sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -60,7 +62,9 @@ impl GuiModule {
     pub const fn subtitle(self) -> &'static str {
         match self {
             Self::Overview => "System health snapshot, disk reclaimables, and recent activity",
-            Self::Setup => "Declarative developer environment presets (Homebrew + mise)",
+            Self::Setup => {
+                "Ninite/WinUtil-style macOS app & mise runtime catalog with one-click presets"
+            }
             Self::Update => {
                 "Parallel updater across Homebrew, mise, npm, pnpm, CocoaPods, VS Code & Skills"
             }
@@ -69,20 +73,23 @@ impl GuiModule {
                 "Environment diagnostics (CLI tools, macOS shims, Java, Starship, containers)"
             }
             Self::Backup => "SHA-256 verified dotfiles & toolchain inventory snapshots",
-            Self::Tweaks => "Backup-first, reversible OS tweaks with lossless revert",
+            Self::Tweaks => "Backup-first, reversible macOS tweaks with lossless revert",
         }
     }
 
     #[must_use]
     pub const fn supports_multi_select(self) -> bool {
-        matches!(self, Self::Update | Self::Clean | Self::Tweaks)
+        matches!(
+            self,
+            Self::Setup | Self::Update | Self::Clean | Self::Tweaks
+        )
     }
 
     #[must_use]
     pub const fn primary_action_label(self) -> &'static str {
         match self {
             Self::Overview => "Refresh All",
-            Self::Setup => "Apply Preset",
+            Self::Setup => "Install Selected",
             Self::Update => "Update Selected",
             Self::Clean => "Clean Selected",
             Self::Doctor => "Run Auto-Fix",
@@ -125,24 +132,29 @@ impl StatusFilter {
     }
 }
 
-/// Package status entry displayed in the Setup preset Inspector.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PackageStatusItem {
-    pub kind: &'static str,
-    pub name: String,
-    pub installed: bool,
-}
-
-/// Detailed preset breakdown for the Setup Inspector.
+/// Enriched metadata for the Ninite/WinUtil-style Setup catalog view.
 #[derive(Debug, Clone, Default)]
-pub struct PresetBreakdown {
-    pub packages: Vec<PackageStatusItem>,
+pub struct SetupMeta {
+    pub categories: Vec<String>,
+    pub selected_category: Option<String>,
+    pub active_preset_id: Option<String>,
+    pub foss_only: bool,
+    pub presets: Vec<AppPresetBundle>,
+    pub apps: BTreeMap<String, AppEntry>,
 }
 
-impl PresetBreakdown {
+impl SetupMeta {
     #[must_use]
-    pub fn missing_count(&self) -> usize {
-        self.packages.iter().filter(|p| !p.installed).count()
+    pub fn category_title(slug: &str) -> &'static str {
+        match slug {
+            "editors-terminals" => "Editors & Terminals",
+            "runtimes" => "Dev Runtimes (mise)",
+            "utilities" => "Utilities & CLI",
+            "containers-cloud" => "Containers & Cloud",
+            "browsers" => "Browsers",
+            "communication-media" => "Communication & Media",
+            _ => "Other",
+        }
     }
 }
 
@@ -193,7 +205,7 @@ pub struct TweaksMeta {
 /// Concrete backend operation represented by a confirmation modal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionKind {
-    ApplySetupPreset(String),
+    InstallApps(Vec<String>),
     ApplyUpdates(Vec<String>),
     CleanRules {
         profile: CleanProfile,
@@ -343,7 +355,7 @@ pub struct GuiState {
     pub platform: PlatformInfo,
     pub active_module: GuiModule,
     pub modules: [ModuleViewState; 7],
-    pub setup_breakdowns: BTreeMap<String, PresetBreakdown>,
+    pub setup_meta: SetupMeta,
     pub clean_meta: CleanMeta,
     pub backup_meta: BackupMeta,
     pub tweaks_meta: TweaksMeta,
@@ -363,7 +375,7 @@ impl GuiState {
             platform,
             active_module: GuiModule::Overview,
             modules,
-            setup_breakdowns: BTreeMap::new(),
+            setup_meta: SetupMeta::default(),
             clean_meta: CleanMeta::default(),
             backup_meta: BackupMeta::default(),
             tweaks_meta: TweaksMeta::default(),
@@ -373,6 +385,125 @@ impl GuiState {
             log_open: false,
             log_lines: Vec::new(),
         }
+    }
+
+    /// Check all not-yet-installed apps belonging to a quick-select preset bundle.
+    pub fn select_setup_preset(&mut self, preset_id: &str) -> usize {
+        let Some(bundle) = self
+            .setup_meta
+            .presets
+            .iter()
+            .find(|p| p.id == preset_id)
+            .cloned()
+        else {
+            return 0;
+        };
+        self.setup_meta.active_preset_id = Some(preset_id.to_string());
+        let setup_mod = &mut self.modules[GuiModule::Setup.index()];
+        setup_mod.checked_ids.clear();
+        let mut added = 0;
+        for app_id in &bundle.apps {
+            let is_missing = setup_mod
+                .items
+                .iter()
+                .any(|item| item.id == *app_id && item.status == CheckStatus::Warn);
+            if is_missing {
+                setup_mod.checked_ids.insert(app_id.clone());
+                added += 1;
+            }
+        }
+        added
+    }
+
+    /// Toggle all not-yet-installed apps inside a single Setup category.
+    pub fn toggle_setup_category(&mut self, category: &str) {
+        self.setup_meta.active_preset_id = None;
+        let matching_missing: Vec<String> = self.modules[GuiModule::Setup.index()]
+            .items
+            .iter()
+            .filter(|item| {
+                item.status == CheckStatus::Warn
+                    && self
+                        .setup_meta
+                        .apps
+                        .get(&item.id)
+                        .is_some_and(|app| app.category == category)
+            })
+            .map(|item| item.id.clone())
+            .collect();
+
+        if matching_missing.is_empty() {
+            return;
+        }
+        let setup_mod = &mut self.modules[GuiModule::Setup.index()];
+        let all_checked = matching_missing
+            .iter()
+            .all(|id| setup_mod.checked_ids.contains(id));
+        if all_checked {
+            for id in &matching_missing {
+                setup_mod.checked_ids.remove(id);
+            }
+        } else {
+            for id in matching_missing {
+                setup_mod.checked_ids.insert(id);
+            }
+        }
+    }
+
+    /// Returns true if at least one missing app exists in `category` and all of them are checked.
+    #[must_use]
+    pub fn is_setup_category_selected(&self, category: &str) -> bool {
+        let setup_mod = self.module(GuiModule::Setup);
+        let mut count = 0;
+        for item in &setup_mod.items {
+            if item.status == CheckStatus::Warn
+                && self
+                    .setup_meta
+                    .apps
+                    .get(&item.id)
+                    .is_some_and(|app| app.category == category)
+            {
+                count += 1;
+                if !setup_mod.checked_ids.contains(&item.id) {
+                    return false;
+                }
+            }
+        }
+        count > 0
+    }
+
+    /// Build a new user custom preset bundle from the currently checked (or installed) apps.
+    #[must_use]
+    pub fn build_new_custom_preset(&self) -> Option<AppPresetBundle> {
+        let setup_mod = self.module(GuiModule::Setup);
+        let apps: Vec<String> = if setup_mod.checked_ids.is_empty() {
+            setup_mod
+                .items
+                .iter()
+                .filter(|i| i.status == CheckStatus::Ok)
+                .map(|i| i.id.clone())
+                .collect()
+        } else {
+            setup_mod.checked_ids.iter().cloned().collect()
+        };
+        if apps.is_empty() {
+            return None;
+        }
+        let mut idx = 1_usize;
+        while self
+            .setup_meta
+            .presets
+            .iter()
+            .any(|p| p.id == format!("custom-{idx}"))
+        {
+            idx += 1;
+        }
+        Some(AppPresetBundle {
+            id: format!("custom-{idx}"),
+            name: format!("Custom {idx}"),
+            description: format!("User-saved custom preset ({} apps)", apps.len()),
+            apps,
+        })
     }
 
     #[must_use]
@@ -416,6 +547,26 @@ impl GuiState {
                 if !state.status_filter.matches(item.status) {
                     return false;
                 }
+                if module == GuiModule::Setup {
+                    if let Some(cat) = &self.setup_meta.selected_category
+                        && self
+                            .setup_meta
+                            .apps
+                            .get(&item.id)
+                            .is_none_or(|app| &app.category != cat)
+                    {
+                        return false;
+                    }
+                    if self.setup_meta.foss_only
+                        && self
+                            .setup_meta
+                            .apps
+                            .get(&item.id)
+                            .is_none_or(|app| !app.foss)
+                    {
+                        return false;
+                    }
+                }
                 if module == GuiModule::Tweaks
                     && let Some(cat) = &self.tweaks_meta.selected_category
                 {
@@ -457,12 +608,12 @@ impl GuiState {
         }
         match module {
             GuiModule::Setup => Some(PendingAction {
-                kind: ActionKind::ApplySetupPreset(item.id.clone()),
+                kind: ActionKind::InstallApps(vec![item.id.clone()]),
                 module,
-                title: format!("Apply Setup Preset '{}'", item.id),
+                title: format!("Install {}", item.label),
                 description: format!(
-                    "Install missing Homebrew and mise packages for '{}' ({}).",
-                    item.id, item.label
+                    "Install '{}' via Homebrew / mise. Already-installed packages are skipped.",
+                    item.label
                 ),
                 targets: vec![item.id.clone()],
             }),
@@ -519,8 +670,19 @@ impl GuiState {
         match module {
             GuiModule::Overview => None,
             GuiModule::Setup => {
-                let item = state.selected_item()?;
-                self.build_single_item_action(GuiModule::Setup, item)
+                let targets = state.actionable_targets();
+                if targets.is_empty() {
+                    return None;
+                }
+                Some(PendingAction {
+                    kind: ActionKind::InstallApps(targets.clone()),
+                    module,
+                    title: format!("Install {} Selected App(s)", targets.len()),
+                    description:
+                        "Install missing Homebrew casks, formulae, and mise runtimes with live streaming output."
+                            .into(),
+                    targets,
+                })
             }
             GuiModule::Update => {
                 let targets = state.actionable_targets();

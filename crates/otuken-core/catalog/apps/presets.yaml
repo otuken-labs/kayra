@@ -1,0 +1,99 @@
+# Built-in Setup Presets for Kayra (macOS)
+# Contributors: add a preset referencing app IDs from `catalog/apps/*.yaml`.
+# Users can also define personal presets in `~/.config/kayra/custom-presets.yaml`.
+
+presets:
+  - id: authors-pick
+    name: "★ Author's Pick"
+    description: Complete daily macOS dev environment curated by Kayra's author (Ghostty, VS Code, DBeaver, Bitwarden, Rectangle, Stats, Tailscale, mise + Node/Rust/Python/.NET/Java/Ruby).
+    apps:
+      - mise
+      - ghostty
+      - zed
+      - visual-studio-code
+      - rex-app
+      - herdr-app
+      - obsidian
+      - podman
+      - starship
+      - lazygit
+      - tmux
+      - ncdu
+      - watchman
+      - wget
+      - qrencode
+      - ca-certificates
+      - openssl
+      - libyaml
+      - gmp
+      - libffi
+      - gh
+      - docker-compose
+      - dbeaver-community
+      - bitwarden
+      - rectangle
+      - stats
+      - tailscale-app
+      - windows-app
+      - balenaetcher
+      - transmission
+      - opencode-desktop
+      - node
+      - pnpm
+      - python
+      - uv
+      - rust
+      - dotnet
+      - dotnet-8
+      - java
+      - ruby
+      - ruby-4
+
+  - id: minimal
+    name: Minimal Shell
+    description: Lightweight modern terminal & CLI toolkit without heavy desktop apps.
+    apps:
+      - mise
+      - ghostty
+      - starship
+      - lazygit
+      - tmux
+      - ripgrep
+      - fd
+      - fzf
+      - jq
+      - gh
+      - rectangle
+
+  - id: rust-systems
+    name: Rust & Systems
+    description: Rust toolchain, fast editors, git TUI, and lightweight macOS container engine.
+    apps:
+      - mise
+      - ghostty
+      - zed
+      - neovim
+      - lazygit
+      - ripgrep
+      - fd
+      - bat
+      - eza
+      - rust
+      - gh
+      - orbstack
+
+  - id: cloud-devops
+    name: Cloud & DevOps
+    description: Containers, Kubernetes, IaC, cloud CLIs, and WireGuard mesh networking.
+    apps:
+      - ghostty
+      - visual-studio-code
+      - orbstack
+      - podman
+      - docker-compose
+      - kubectl
+      - awscli
+      - terraform
+      - gh
+      - jq
+      - tailscale-app

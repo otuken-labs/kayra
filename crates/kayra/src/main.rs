@@ -46,21 +46,30 @@ impl From<CleanProfileArg> for CleanProfile {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Inspect or apply declarative developer environment presets.
+    /// Inspect or apply declarative developer apps & presets (Ninite/WinUtil style).
     Setup {
-        /// List available presets for the current platform.
+        /// List available presets and catalog apps.
         #[arg(long)]
         list: bool,
         /// Preset ID to inspect or apply (e.g. minimal, web, mobile, systems).
         #[arg(long)]
         preset: Option<String>,
-        /// Optional custom presets YAML file.
+        /// Comma-separated app IDs from `catalog/apps.yaml` to install (e.g. ghostty,zed,ripgrep,node).
+        #[arg(long, value_delimiter = ',')]
+        apps: Vec<String>,
+        /// Install app IDs from an exported selection YAML file (`~/.config/kayra/setup-selection.yaml`).
+        #[arg(long, value_name = "PATH")]
+        file: Option<PathBuf>,
+        /// Export currently installed (or `--apps` selected) app IDs to a YAML file.
+        #[arg(long, value_name = "PATH")]
+        export: Option<PathBuf>,
+        /// Optional custom presets/apps YAML file.
         #[arg(long)]
         catalog: Option<PathBuf>,
         /// Preview actions without modifying the system (default unless --apply is passed).
         #[arg(long)]
         dry_run: bool,
-        /// Execute installation steps for missing packages in the selected preset.
+        /// Execute installation steps for missing packages.
         #[arg(long)]
         apply: bool,
         /// Skip interactive confirmation prompts when applying.
@@ -194,6 +203,9 @@ async fn dispatch(
         Commands::Setup {
             list,
             preset,
+            apps,
+            file,
+            export,
             catalog,
             dry_run,
             apply,
@@ -204,6 +216,9 @@ async fn dispatch(
                 info,
                 SetupOptions {
                     preset_id: if list { None } else { preset },
+                    apps,
+                    file,
+                    export,
                     catalog_path: catalog,
                     dry_run: effective_dry_run,
                     yes,

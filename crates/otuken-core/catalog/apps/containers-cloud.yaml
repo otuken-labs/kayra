@@ -1,0 +1,68 @@
+# Category: Containers, Cloud & Databases
+apps:
+  - id: orbstack
+    name: OrbStack
+    category: containers-cloud
+    description: Fast, lightweight Docker containers and Linux VMs for macOS.
+    kind: brew_cask
+    package: orbstack
+    foss: false
+
+  - id: podman
+    name: Podman
+    category: containers-cloud
+    description: Daemonless, open-source OCI container engine.
+    kind: brew_formula
+    package: podman
+    foss: true
+
+  - id: docker-compose
+    name: Docker Compose
+    category: containers-cloud
+    description: Isolated multi-container application orchestration CLI.
+    kind: brew_formula
+    package: docker-compose
+    foss: true
+
+  - id: dbeaver-community
+    name: DBeaver CE
+    category: containers-cloud
+    description: Free, open-source universal SQL & NoSQL database client.
+    kind: brew_cask
+    package: dbeaver-community
+    app_bundle: DBeaver.app
+    foss: true
+
+  - id: kubectl
+    name: kubectl
+    category: containers-cloud
+    description: Official Kubernetes command-line client.
+    kind: brew_formula
+    package: kubernetes-cli
+    binary: kubectl
+    foss: true
+
+  - id: gh
+    name: GitHub CLI
+    category: containers-cloud
+    description: Official GitHub CLI for pull requests, issues, and Actions.
+    kind: brew_formula
+    package: gh
+    foss: true
+
+  - id: awscli
+    name: AWS CLI
+    category: containers-cloud
+    description: Official Amazon Web Services command-line interface.
+    kind: brew_formula
+    package: awscli
+    binary: aws
+    foss: true
+
+  - id: terraform
+    name: Terraform
+    category: containers-cloud
+    description: Infrastructure-as-code CLI for cloud provisioning.
+    kind: brew_formula
+    package: terraform
+    foss: false

@@ -71,6 +71,9 @@ impl TuiHost for KayraTuiHost {
                 &platform,
                 SetupOptions {
                     preset_id: Some(preset_id.clone()),
+                    apps: Vec::new(),
+                    file: None,
+                    export: None,
                     catalog_path: None,
                     dry_run: false,
                     yes: false,
