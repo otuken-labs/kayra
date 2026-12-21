@@ -29,6 +29,7 @@ fn safe_create_symlink(target: &Path, link: &Path) -> std::io::Result<bool> {
 }
 
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
 fn safe_create_symlink(_target: &Path, _link: &Path) -> std::io::Result<bool> {
     Ok(false)
 }
