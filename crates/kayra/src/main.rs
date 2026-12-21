@@ -124,11 +124,14 @@ enum Commands {
         #[arg(long)]
         fix: bool,
     },
-    /// Preview or create a SHA-256 verified dotfiles & toolchain inventory snapshot.
+    /// Preview, create, or verify a SHA-256 verified dotfiles & toolchain inventory snapshot.
     Backup {
-        /// Destination directory for snapshot output.
+        /// Destination directory for snapshot output (creates timestamped subfolder).
         #[arg(long)]
         output: Option<PathBuf>,
+        /// Verify all SHA256SUMS entries in an existing snapshot directory.
+        #[arg(long, value_name = "SNAPSHOT_DIR")]
+        verify: Option<PathBuf>,
         /// Include SSH keys (explicit opt-in; handle backups with encryption).
         #[arg(long)]
         include_ssh: bool,
@@ -181,6 +184,7 @@ async fn main() -> Result<()> {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 async fn dispatch(
     command: Commands,
     info: &otuken_core::model::PlatformInfo,
@@ -216,11 +220,10 @@ async fn dispatch(
             yes,
             history,
         } => {
-            let dry_run = check || !apply;
             modules::update::run(
                 info,
                 UpdateOptions {
-                    dry_run,
+                    dry_run: check || !apply,
                     only,
                     skip,
                     yes,
@@ -255,9 +258,17 @@ async fn dispatch(
         Commands::Doctor { fix } => modules::doctor::run(info, fix, json),
         Commands::Backup {
             output,
+            verify,
             include_ssh,
             apply,
-        } => modules::backup::run(info, output.as_deref(), include_ssh, !apply, json),
+        } => modules::backup::run(
+            info,
+            output.as_deref(),
+            verify.as_deref(),
+            include_ssh,
+            !apply,
+            json,
+        ),
         Commands::Tweaks {
             list,
             only,

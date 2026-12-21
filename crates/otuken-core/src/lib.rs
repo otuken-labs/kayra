@@ -4,6 +4,7 @@
 //! filesystem helpers, and JSON-serializable report models shared by
 //! the CLI, TUI, and future GPUI desktop clients.
 
+pub mod backup;
 pub mod catalog;
 pub mod fs_utils;
 pub mod history;
