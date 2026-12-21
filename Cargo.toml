@@ -14,6 +14,12 @@ rust-version = "1.85"
 license = "Apache-2.0"
 authors = ["Tevfik Bahadır Güneş <tevfikbgunes@gmail.com>"]
 repository = "https://github.com/otuken-labs/kayra"
+readme = "README.md"
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
 
 [workspace.dependencies]
 anyhow = "1.0"

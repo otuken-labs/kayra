@@ -1,32 +1,84 @@
 # Kayra
 
-> Cross-platform developer environment toolbox & maintenance hub in Rust — **setup, parallel updates, whitelist-protected disk cleanup, environment doctor, and config snapshots.**
+> Cross-platform developer environment toolbox & maintenance hub in Rust — **setup, parallel updates, whitelist-protected disk cleanup, environment doctor, verified config snapshots, and reversible OS tweaks.**
 
 Part of the **[Otuken Labs](https://github.com/otuken-labs)** open-source developer tools ecosystem.
+
+## Highlights
+
+- **6 integrated modules + 6-tab TUI (`ratatui`):** Manage your entire dev environment from a single fast static binary.
+- **Safety by default:** `setup`, `clean`, `backup`, and `tweaks` default to `--dry-run`; mutations require explicit `--apply` and take automatic lossless backups where applicable.
+- **Hard-whitelisted cleaner (`otuken-alaz`):** Protected paths (`~/.ssh`, `~/.gnupg`, `mise` installs, etc.) can never be deleted, even on `--apply`.
+- **Automation-first (`--json`):** Every subcommand emits structured JSON for scripts, CI pipelines, and future native GPUI desktop clients.
+- **Strict Rust hygiene:** `unsafe_code = "forbid"`, `clippy::pedantic` (`-D warnings`), and `cargo-deny` (`Apache-2.0` + `RUSTSEC` audit) enforced in CI across macOS, Linux, and Windows.
 
 ## Modules
 
 | Module | Command | Purpose |
 | :--- | :--- | :--- |
-| **Setup** | `kayra setup --list` | Declarative developer presets (`catalog/presets.yaml`) for Homebrew, `mise`, and shell tooling |
-| **Update** | `kayra update --check` | Parallel update checks & upgrades across Homebrew (formulae/casks), `mise`, `pnpm`, CocoaPods, VS Code, and Agent Skills |
-| **Clean (Alaz)** | `kayra clean --profile safe` | Rule-driven (`catalog/clean-rules.yaml`), hard-whitelisted developer cache scanner & cleaner (dry-run by default) |
-| **Doctor** | `kayra doctor` | Read-only environment health checks (CLI tools, macOS Xcode/GUI shims, System Java, Starship cache, containers) |
-| **Backup** | `kayra backup` | Dry-run-first dotfiles & toolchain inventory snapshots with SHA-256 verification |
-| **TUI** | `kayra` | Interactive 5-tab terminal UI powered by `ratatui` |
+| **Setup** | `kayra setup --preset minimal --dry-run` | Idempotent developer presets (`catalog/presets.yaml`) for Homebrew formulae/casks and `mise` runtimes |
+| **Update** | `kayra update --check` | Parallel checks & interactive upgrades across Homebrew (formulae & casks separated), `mise`, `npm`, `pnpm -g`, CocoaPods, VS Code extensions, and global Agent Skills, with Starship cache refresh & history logging |
+| **Clean (Alaz)** | `kayra clean --profile safe` | Rule-driven (`catalog/clean-rules.yaml`), hard-whitelisted cache cleaner with `keep_latest` NDK/build-tools retention, `--backup-to <dir>`, opt-in `--rust-targets <dir>`, and volume-safe `--containers` pruning |
+| **Doctor** | `kayra doctor` / `kayra doctor --fix` | Environment health checks (CLI tools, macOS GUI shims, System Java, Starship cache, Podman `/Volumes` virtiofs trap) with safe non-destructive auto-remediation |
+| **Backup** | `kayra backup --output <dir> --apply` | Timestamped dotfiles & toolchain inventory snapshots with `symlinks.json` preservation and `SHA256SUMS` verification (`kayra backup --verify <dir>`) |
+| **Tweaks** | `kayra tweaks` / `kayra tweaks --apply` | Declarative, backup-first, reversible OS tweaks (`catalog/tweaks.yaml`) with lossless `--revert <backup.json>`, Full Disk Access awareness, and opt-in macOS `--dock <layout.yaml>` |
+| **TUI** | `kayra` | Interactive 6-tab terminal UI (`Setup \| Update \| Clean \| Doctor \| Backup \| Tweaks`) with async background loading, multi-select (`Space`), inspector pane, and raw-mode suspension for native `sudo` prompts |
 
-All CLI subcommands support `--json` for automation, CI pipelines, and future native GPUI desktop clients.
+## Installation
 
-## Quick Start (Development)
+### Homebrew (macOS & Linux)
 
 ```bash
-cargo run -p kayra -- --help
-cargo run -p kayra -- setup --list
-cargo run -p kayra -- doctor --json
-cargo run -p kayra -- clean --profile safe
-cargo run -p kayra -- update --check
-cargo run -p kayra -- backup
-cargo run -p kayra              # launches interactive TUI
+brew install otuken-labs/tap/kayra
+```
+
+### Prebuilt Binaries (GitHub Releases)
+
+Download the archive for your platform (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`) from [GitHub Releases](https://github.com/otuken-labs/kayra/releases) and verify against `SHA256SUMS`.
+
+### Build from Source
+
+```bash
+git clone https://github.com/otuken-labs/kayra.git
+cd kayra
+cargo install --path crates/kayra --locked
+```
+
+## Quick Start
+
+```bash
+# Launch the interactive 6-tab TUI
+kayra
+
+# Preview and apply a developer setup preset (idempotent)
+kayra setup --list
+kayra setup --preset minimal --dry-run
+kayra setup --preset minimal --apply
+
+# Parallel update checks, filtered upgrades, and history
+kayra update --check --json
+kayra update --apply --only brew,mise
+kayra update --history
+
+# Whitelist-protected cache scanning and cleanup (Alaz engine)
+kayra clean --profile safe
+kayra clean --profile developer --only android --json
+kayra clean --only npm-cache --backup-to ~/Backups --apply
+kayra clean --rust-targets ~/workspace --min-age-days 14
+
+# Environment health checks & safe auto-fix
+kayra doctor --json
+kayra doctor --fix
+
+# SHA-256 verified config snapshots
+kayra backup --output ~/Backups --apply
+kayra backup --verify ~/Backups/kayra-backup-<timestamp>
+
+# Declarative, reversible OS tweaks
+kayra tweaks --only developer
+kayra tweaks --only dock-autohide,finder-show-path-bar --apply
+kayra tweaks --list-backups
+kayra tweaks --revert ~/.local/state/kayra/tweaks-backup-<timestamp>.json
 ```
 
 ## Workspace Architecture
@@ -36,11 +88,12 @@ kayra/
 ├── catalog/                    # Community-extensible YAML catalogs
 │   ├── presets.yaml
 │   ├── clean-rules.yaml
-│   └── doctor-rules.yaml
+│   ├── doctor-rules.yaml
+│   └── tweaks.yaml
 └── crates/
-    ├── otuken-core/            # Shared models, platform adapters, YAML & FS helpers
+    ├── otuken-core/            # Shared models, platform adapters, YAML, backup, tweaks & history
     ├── otuken-alaz/            # Whitelist-protected developer disk cleanup engine
-    ├── kayra-tui/              # 5-tab ratatui interactive TUI
+    ├── kayra-tui/              # 6-tab ratatui interactive TUI
     └── kayra/                  # Main CLI & TUI binary
 ```
 

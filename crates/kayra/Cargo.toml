@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+readme.workspace = true
 keywords = ["devtools", "cli", "tui", "macos", "cleanup"]
 categories = ["command-line-utilities", "development-tools"]
 
