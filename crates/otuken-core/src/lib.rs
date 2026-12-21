@@ -6,5 +6,8 @@
 
 pub mod catalog;
 pub mod fs_utils;
+pub mod history;
 pub mod model;
 pub mod platform;
+pub mod setup;
+pub mod update;

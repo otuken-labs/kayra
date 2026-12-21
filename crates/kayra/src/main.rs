@@ -1,4 +1,5 @@
 mod modules;
+mod tui_host;
 
 use std::path::PathBuf;
 
@@ -7,6 +8,10 @@ use clap::{Parser, Subcommand, ValueEnum};
 use otuken_alaz::CleanProfile;
 use otuken_core::fs_utils::ensure_valid_cwd;
 use otuken_core::platform;
+
+use crate::modules::setup::SetupOptions;
+use crate::modules::update::UpdateOptions;
+use crate::tui_host::KayraTuiHost;
 
 /// Kayra — Cross-platform developer environment toolbox & maintenance hub.
 #[derive(Debug, Parser)]
@@ -50,18 +55,36 @@ enum Commands {
         /// Optional custom presets YAML file.
         #[arg(long)]
         catalog: Option<PathBuf>,
-        /// Preview actions without modifying the system (default).
-        #[arg(long, default_value_t = true)]
-        dry_run: bool,
-    },
-    /// Run parallel update checks across installed package & runtime managers.
-    Update {
-        /// Read-only check mode (default).
+        /// Preview actions without modifying the system (default unless --apply is passed).
         #[arg(long)]
-        check: bool,
-        /// Apply available updates (Phase 1+).
+        dry_run: bool,
+        /// Execute installation steps for missing packages in the selected preset.
         #[arg(long)]
         apply: bool,
+        /// Skip interactive confirmation prompts when applying.
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
+    /// Run parallel update checks and upgrades across installed package & runtime managers.
+    Update {
+        /// Read-only check mode (default unless --apply is passed).
+        #[arg(long)]
+        check: bool,
+        /// Apply available updates interactively per section (use --yes to skip prompts).
+        #[arg(long)]
+        apply: bool,
+        /// Comma-separated list of sections to include (brew, brew-formulae, brew-casks, mise, npm, pnpm, pods, vscode, skills).
+        #[arg(long)]
+        only: Option<String>,
+        /// Comma-separated list of sections to exclude.
+        #[arg(long)]
+        skip: Option<String>,
+        /// Skip interactive per-section confirmation prompts during --apply.
+        #[arg(short = 'y', long)]
+        yes: bool,
+        /// Show the last N entries from ~/.local/state/kayra/history.log (default: 20).
+        #[arg(long, num_args = 0..=1, default_missing_value = "20", value_name = "N")]
+        history: Option<usize>,
     },
     /// Scan or clean developer caches using the Alaz whitelist-protected engine.
     Clean {
@@ -102,23 +125,53 @@ async fn main() -> Result<()> {
     let info = platform::detect();
 
     match cli.command {
-        None => kayra_tui::run(info),
+        None => {
+            let handle = tokio::runtime::Handle::current();
+            let host = KayraTuiHost::new(info.clone(), handle);
+            tokio::task::spawn_blocking(move || kayra_tui::run(info, &host)).await?
+        }
         Some(Commands::Setup {
             list,
             preset,
             catalog,
             dry_run,
-        }) => modules::setup::run(
-            &info,
-            list,
-            preset.as_deref(),
-            catalog.as_deref(),
-            dry_run,
-            cli.json,
-        ),
-        Some(Commands::Update { check, apply }) => {
+            apply,
+            yes,
+        }) => {
+            let effective_dry_run = dry_run || !apply;
+            modules::setup::run(
+                &info,
+                SetupOptions {
+                    preset_id: if list { None } else { preset },
+                    catalog_path: catalog,
+                    dry_run: effective_dry_run,
+                    yes,
+                    json: cli.json,
+                },
+            )
+            .await
+        }
+        Some(Commands::Update {
+            check,
+            apply,
+            only,
+            skip,
+            yes,
+            history,
+        }) => {
             let dry_run = check || !apply;
-            modules::update::run(&info, dry_run, cli.json).await
+            modules::update::run(
+                &info,
+                UpdateOptions {
+                    dry_run,
+                    only,
+                    skip,
+                    yes,
+                    history,
+                    json: cli.json,
+                },
+            )
+            .await
         }
         Some(Commands::Clean {
             profile,

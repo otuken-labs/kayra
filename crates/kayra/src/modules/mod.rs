@@ -4,10 +4,13 @@ pub mod doctor;
 pub mod setup;
 pub mod update;
 
+use std::io::{self, Write};
+
+use anyhow::Result;
 use otuken_core::model::{CheckStatus, ModuleReport};
 
 /// Print a [`ModuleReport`] in either JSON or concise human-readable format.
-pub fn render_report(report: &ModuleReport, json: bool) -> anyhow::Result<()> {
+pub fn render_report(report: &ModuleReport, json: bool) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(report)?);
         return Ok(());
@@ -33,4 +36,14 @@ pub fn render_report(report: &ModuleReport, json: bool) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Prompt the user for a `[y/N]` confirmation on stdin.
+pub fn prompt_confirm(prompt: &str) -> Result<bool> {
+    print!("{prompt} [y/N] ");
+    io::stdout().flush()?;
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    let answer = input.trim().to_ascii_lowercase();
+    Ok(matches!(answer.as_str(), "y" | "yes"))
 }
