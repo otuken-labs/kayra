@@ -43,6 +43,15 @@ apps:
     package: arc
     foss: false
 
+  - id: microsoft-edge
+    name: Microsoft Edge
+    category: browsers
+    description: Chromium-based web browser by Microsoft with vertical tabs and DevTools.
+    kind: brew_cask
+    package: microsoft-edge
+    app_bundle: Microsoft Edge.app
+    foss: false
+
   - id: ublock-origin-lite
     name: uBlock Origin Lite
     category: browsers
