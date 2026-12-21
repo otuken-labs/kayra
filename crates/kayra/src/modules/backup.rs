@@ -15,13 +15,14 @@ const DEFAULT_BACKUP_TARGETS: [&str; 6] = [
     "~/.config/zed",
 ];
 
-pub fn run(
+/// Inspect backup targets and return a standardized [`ModuleReport`].
+#[must_use]
+pub fn build_report(
     platform: &PlatformInfo,
     output: Option<&Path>,
     include_ssh: bool,
     dry_run: bool,
-    json: bool,
-) -> Result<()> {
+) -> ModuleReport {
     let mut targets: Vec<&str> = DEFAULT_BACKUP_TARGETS.to_vec();
     if include_ssh {
         targets.push("~/.ssh");
@@ -60,11 +61,21 @@ pub fn run(
         });
     }
 
-    let report = ModuleReport {
+    ModuleReport {
         module: "backup".into(),
         dry_run,
         platform: platform.clone(),
         items,
-    };
+    }
+}
+
+pub fn run(
+    platform: &PlatformInfo,
+    output: Option<&Path>,
+    include_ssh: bool,
+    dry_run: bool,
+    json: bool,
+) -> Result<()> {
+    let report = build_report(platform, output, include_ssh, dry_run);
     render_report(&report, json)
 }

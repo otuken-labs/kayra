@@ -1,94 +1,267 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use anyhow::{Result, bail};
 use otuken_core::catalog::load_presets;
+use otuken_core::history::{HistoryEntry, append_entry, default_history_path};
 use otuken_core::model::{CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo};
+use otuken_core::setup::{InstalledInventory, SetupPlan, build_setup_plan, resolve_preset};
+use tokio::process::Command;
 
-use super::render_report;
+use super::{prompt_confirm, render_report};
 
-pub fn run(
-    platform: &PlatformInfo,
-    list: bool,
-    preset_id: Option<&str>,
-    catalog_path: Option<&Path>,
-    dry_run: bool,
-    json: bool,
-) -> Result<()> {
+#[derive(Debug, Clone)]
+pub struct SetupOptions {
+    pub preset_id: Option<String>,
+    pub catalog_path: Option<PathBuf>,
+    pub dry_run: bool,
+    pub yes: bool,
+    pub json: bool,
+}
+
+async fn capture_stdout(bin: &str, args: &[&str]) -> String {
+    if which::which(bin).is_err() {
+        return String::new();
+    }
+    match Command::new(bin).args(args).output().await {
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
+        _ => String::new(),
+    }
+}
+
+/// Detect currently installed Homebrew formulae, Homebrew casks, and `mise` tools in parallel.
+pub async fn detect_inventory() -> InstalledInventory {
+    let (formulae_raw, casks_raw, mise_raw) = tokio::join!(
+        capture_stdout("brew", &["list", "--formula", "-1"]),
+        capture_stdout("brew", &["list", "--cask", "-1"]),
+        capture_stdout("mise", &["ls", "--installed"]),
+    );
+
+    InstalledInventory {
+        brew_formulae: InstalledInventory::parse_brew_list(&formulae_raw),
+        brew_casks: InstalledInventory::parse_brew_list(&casks_raw),
+        mise_tools: InstalledInventory::parse_mise_ls(&mise_raw),
+    }
+}
+
+/// Build a read-only preset list [`ModuleReport`] for the host platform.
+pub fn list_report(platform: &PlatformInfo, catalog_path: Option<&Path>) -> Result<ModuleReport> {
     let catalog = load_presets(catalog_path)?;
+    let items = catalog
+        .presets
+        .iter()
+        .filter(|p| p.platforms.is_empty() || p.platforms.contains(&platform.os))
+        .map(|p| DiagnosticItem {
+            id: p.id.clone(),
+            label: p.name.clone(),
+            status: CheckStatus::Ok,
+            message: format!(
+                "{} (formulae: {}, casks: {}, mise tools: {})",
+                p.description,
+                p.brew_formulae.len(),
+                p.brew_casks.len(),
+                p.mise_tools.len()
+            ),
+            remediation: Some(format!("kayra setup --preset {} --apply", p.id)),
+        })
+        .collect();
 
-    if list || preset_id.is_none() {
-        let items = catalog
-            .presets
-            .iter()
-            .filter(|p| p.platforms.is_empty() || p.platforms.contains(&platform.os))
-            .map(|p| DiagnosticItem {
-                id: p.id.clone(),
-                label: p.name.clone(),
-                status: CheckStatus::Ok,
-                message: format!(
-                    "{} (formulae: {}, casks: {}, mise tools: {})",
-                    p.description,
-                    p.brew_formulae.len(),
-                    p.brew_casks.len(),
-                    p.mise_tools.len()
-                ),
-                remediation: None,
-            })
-            .collect();
+    Ok(ModuleReport {
+        module: "setup".into(),
+        dry_run: true,
+        platform: platform.clone(),
+        items,
+    })
+}
 
-        let report = ModuleReport {
-            module: "setup".into(),
-            dry_run,
-            platform: platform.clone(),
-            items,
-        };
-        return render_report(&report, json);
-    }
+/// Build an idempotent [`SetupPlan`] for `preset_id` against the current host inventory.
+pub async fn plan_preset(
+    platform: &PlatformInfo,
+    preset_id: &str,
+    catalog_path: Option<&Path>,
+) -> Result<SetupPlan> {
+    let catalog = load_presets(catalog_path)?;
+    let preset = resolve_preset(&catalog, preset_id, platform.os)?;
+    let inventory = detect_inventory().await;
+    Ok(build_setup_plan(preset, &inventory))
+}
 
-    let wanted = preset_id.unwrap_or_default();
-    let Some(preset) = catalog.presets.iter().find(|p| p.id == wanted) else {
-        bail!("unknown preset '{wanted}' (run `kayra setup --list` to view available presets)");
+async fn execute_step(command: &[String], capture: bool) -> Result<()> {
+    let Some((bin, args)) = command.split_first() else {
+        bail!("empty setup command");
     };
+    if which::which(bin).is_err() {
+        bail!("'{bin}' not found on PATH");
+    }
 
-    let mut items = Vec::new();
-    if !preset.brew_formulae.is_empty() {
-        items.push(DiagnosticItem {
-            id: "brew-formulae".into(),
-            label: "Homebrew Formulae".into(),
-            status: CheckStatus::Ok,
-            message: preset.brew_formulae.join(", "),
-            remediation: None,
-        });
+    if capture {
+        let out = Command::new(bin).args(args).output().await?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            bail!(
+                "command `{}` exited with {}{}",
+                command.join(" "),
+                out.status,
+                if stderr.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {stderr}")
+                }
+            );
+        }
+    } else {
+        let status = Command::new(bin)
+            .args(args)
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .status()
+            .await?;
+        if !status.success() {
+            bail!("command `{}` exited with {status}", command.join(" "));
+        }
     }
-    if !preset.brew_casks.is_empty() {
-        items.push(DiagnosticItem {
-            id: "brew-casks".into(),
-            label: "Homebrew Casks".into(),
-            status: CheckStatus::Ok,
-            message: preset.brew_casks.join(", "),
+    Ok(())
+}
+
+fn declined_report(platform: &PlatformInfo, plan: &SetupPlan) -> ModuleReport {
+    let items = plan
+        .steps
+        .iter()
+        .map(|step| DiagnosticItem {
+            id: step.id.clone(),
+            label: format!("{} ({})", step.package, step.manager),
+            status: if step.already_installed {
+                CheckStatus::Ok
+            } else {
+                CheckStatus::Skipped
+            },
+            message: if step.already_installed {
+                "already installed (skipped)".into()
+            } else {
+                "declined by user".into()
+            },
             remediation: None,
-        });
+        })
+        .collect();
+    ModuleReport {
+        module: format!("setup:{}", plan.preset_id),
+        dry_run: false,
+        platform: platform.clone(),
+        items,
     }
-    if !preset.mise_tools.is_empty() {
-        let tools: Vec<String> = preset
-            .mise_tools
-            .iter()
-            .map(|(k, v)| format!("{k}@{v}"))
-            .collect();
-        items.push(DiagnosticItem {
-            id: "mise-tools".into(),
-            label: "mise Tools".into(),
-            status: CheckStatus::Ok,
-            message: tools.join(", "),
-            remediation: None,
-        });
+}
+
+async fn apply_plan(platform: &PlatformInfo, plan: &SetupPlan, json: bool) -> Result<()> {
+    let mut items = Vec::with_capacity(plan.steps.len());
+    let mut failed_count = 0_usize;
+    let mut applied_count = 0_usize;
+
+    for step in &plan.steps {
+        if step.already_installed {
+            items.push(DiagnosticItem {
+                id: step.id.clone(),
+                label: format!("{} ({})", step.package, step.manager),
+                status: CheckStatus::Ok,
+                message: "already installed (skipped)".into(),
+                remediation: None,
+            });
+            continue;
+        }
+
+        if !json {
+            println!("==> Running: {}", step.command_line());
+        }
+        match execute_step(&step.command, json).await {
+            Ok(()) => {
+                applied_count += 1;
+                items.push(DiagnosticItem {
+                    id: step.id.clone(),
+                    label: format!("{} ({})", step.package, step.manager),
+                    status: CheckStatus::Ok,
+                    message: "installed".into(),
+                    remediation: None,
+                });
+            }
+            Err(err) => {
+                failed_count += 1;
+                items.push(DiagnosticItem {
+                    id: step.id.clone(),
+                    label: format!("{} ({})", step.package, step.manager),
+                    status: CheckStatus::Error,
+                    message: err.to_string(),
+                    remediation: Some(step.command_line()),
+                });
+            }
+        }
     }
+
+    let history_status = if failed_count == 0 {
+        "ok"
+    } else {
+        "partial_failure"
+    };
+    let entry = HistoryEntry::now(
+        format!("setup:{}", plan.preset_id),
+        history_status,
+        format!(
+            "installed={applied_count}, skipped={}, failed={failed_count}",
+            plan.installed_count()
+        ),
+    );
+    let _ = append_entry(&default_history_path(), &entry);
 
     let report = ModuleReport {
-        module: format!("setup:{}", preset.id),
-        dry_run,
+        module: format!("setup:{}", plan.preset_id),
+        dry_run: false,
         platform: platform.clone(),
         items,
     };
-    render_report(&report, json)
+    render_report(&report, json)?;
+
+    if failed_count > 0 {
+        bail!(
+            "{failed_count} setup step(s) failed for preset '{}'",
+            plan.preset_id
+        );
+    }
+    Ok(())
+}
+
+pub async fn run(platform: &PlatformInfo, opts: SetupOptions) -> Result<()> {
+    let Some(wanted) = opts.preset_id.as_deref() else {
+        let report = list_report(platform, opts.catalog_path.as_deref())?;
+        return render_report(&report, opts.json);
+    };
+
+    let plan = plan_preset(platform, wanted, opts.catalog_path.as_deref()).await?;
+
+    if opts.dry_run || plan.pending_count() == 0 {
+        let report = ModuleReport {
+            module: format!("setup:{}", plan.preset_id),
+            dry_run: opts.dry_run,
+            platform: platform.clone(),
+            items: plan.to_diagnostic_items(),
+        };
+        return render_report(&report, opts.json);
+    }
+
+    if !opts.yes && !opts.json {
+        println!(
+            "Preset '{}' ({}) has {} pending step(s) ({} already installed):",
+            plan.preset_id,
+            plan.preset_name,
+            plan.pending_count(),
+            plan.installed_count()
+        );
+        for step in plan.pending_steps() {
+            println!("  • {}", step.command_line());
+        }
+        if !prompt_confirm(&format!("Apply {} setup step(s)?", plan.pending_count()))? {
+            let report = declined_report(platform, &plan);
+            return render_report(&report, opts.json);
+        }
+    }
+
+    apply_plan(platform, &plan, opts.json).await
 }

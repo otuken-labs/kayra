@@ -7,6 +7,7 @@ ignore = []
 
 [licenses]
 confidence-threshold = 0.8
+unused-allowed-license = "allow"
 allow = [
   "MIT",
   "Apache-2.0",
@@ -14,6 +15,7 @@ allow = [
   "BSD-2-Clause",
   "BSD-3-Clause",
   "ISC",
+  "MPL-2.0",
   "Zlib",
   "Unicode-3.0",
   "BSL-1.0",

@@ -6,7 +6,9 @@ use otuken_core::model::{CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo
 
 use super::render_report;
 
-pub fn run(platform: &PlatformInfo, fix: bool, json: bool) -> Result<()> {
+/// Run environment health checks and return a standardized [`ModuleReport`].
+#[must_use]
+pub fn build_report(platform: &PlatformInfo, fix: bool) -> ModuleReport {
     let mut items = Vec::new();
 
     // 1. Core CLI toolchain presence
@@ -82,11 +84,15 @@ pub fn run(platform: &PlatformInfo, fix: bool, json: bool) -> Result<()> {
         }
     }
 
-    let report = ModuleReport {
+    ModuleReport {
         module: "doctor".into(),
         dry_run: !fix,
         platform: platform.clone(),
         items,
-    };
+    }
+}
+
+pub fn run(platform: &PlatformInfo, fix: bool, json: bool) -> Result<()> {
+    let report = build_report(platform, fix);
     render_report(&report, json)
 }
