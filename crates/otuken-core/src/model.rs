@@ -139,6 +139,9 @@ pub struct CleanRule {
     pub risk: RiskLevel,
     #[serde(default)]
     pub auto_rebuild: bool,
+    /// Optional number of newest versioned subdirectories to preserve (e.g. Android NDK).
+    #[serde(default)]
+    pub keep_latest: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

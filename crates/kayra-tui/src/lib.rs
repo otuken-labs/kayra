@@ -29,7 +29,7 @@ const TAB_TITLES: [&str; 6] = [
 const TAB_SUBTITLES: [&str; 6] = [
     "Declarative developer environment presets (Homebrew + mise)",
     "Parallel updater across Homebrew, mise, npm, pnpm, CocoaPods, VS Code & Skills",
-    "Whitelist-protected Alaz cache scanner (dry-run preview)",
+    "Whitelist-protected Alaz cache scanner (Space to select Safe rules, Enter to apply)",
     "Environment health checks (CLI tools, macOS GUI shims, Starship cache)",
     "Dotfiles & toolchain inventory snapshot preview",
     "Backup-first, reversible OS tweaks (Space to multi-select, Enter to apply)",
@@ -75,7 +75,7 @@ impl TabKind {
 
     #[must_use]
     pub const fn supports_multi_select(self) -> bool {
-        matches!(self, Self::Update | Self::Tweaks)
+        matches!(self, Self::Update | Self::Clean | Self::Tweaks)
     }
 }
 
@@ -84,7 +84,7 @@ impl TabKind {
 pub enum TuiAction {
     ApplySetup { preset_id: String },
     ApplyUpdate { sections: Vec<String> },
-    RunCleanDryRun,
+    ApplyCleanSafe { rule_ids: Vec<String> },
     RunDoctor,
     RunBackupDryRun,
     ApplyTweaks { only: Option<String> },
@@ -306,11 +306,27 @@ impl AppState {
                     action: TuiAction::ApplyUpdate { sections },
                 }
             }
-            TabKind::Clean => ConfirmModal {
-                title: " Confirm Clean Preview ".into(),
-                message: "Run `kayra clean --profile safe --dry-run` in terminal output?".into(),
-                action: TuiAction::RunCleanDryRun,
-            },
+            TabKind::Clean => {
+                let rule_ids: Vec<String> = state
+                    .selected_or_pending_ids()
+                    .into_iter()
+                    .filter(|id| id != "clean-total")
+                    .collect();
+                if rule_ids.is_empty() {
+                    self.status_message =
+                        "No reclaimable Safe caches selected or found (press 'r' to refresh)"
+                            .into();
+                    return;
+                }
+                ConfirmModal {
+                    title: " Confirm Safe Clean (Alaz) ".into(),
+                    message: format!(
+                        "Remove zero-risk auto-rebuildable cache(s): {}?\n\nHard whitelist is strictly enforced. For Developer/Deep profiles or --backup-to, use `kayra clean` CLI.",
+                        rule_ids.join(", ")
+                    ),
+                    action: TuiAction::ApplyCleanSafe { rule_ids },
+                }
+            }
             TabKind::Doctor => ConfirmModal {
                 title: " Confirm Doctor Check ".into(),
                 message: "Run `kayra doctor` diagnostic summary in terminal output?".into(),
@@ -1036,6 +1052,43 @@ mod tests {
             app.modal.as_ref().expect("modal").action,
             TuiAction::ApplyTweaks {
                 only: Some("dock-autohide,finder-show-path-bar".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn clean_modal_targets_selected_safe_rules_and_excludes_total_row() {
+        let mut app = AppState::new(sample_platform());
+        app.select_tab(TabKind::Clean);
+        app.apply_load(TabLoadResult {
+            tab: TabKind::Clean,
+            report: Ok(sample_report(
+                "clean",
+                vec![
+                    DiagnosticItem {
+                        id: "npm-cache".into(),
+                        label: "npm HTTP & Tarball Cache".into(),
+                        status: CheckStatus::Warn,
+                        message: "Zero risk — 220.4 MiB".into(),
+                        remediation: None,
+                    },
+                    DiagnosticItem {
+                        id: "clean-total".into(),
+                        label: "Total Reclaimable".into(),
+                        status: CheckStatus::Warn,
+                        message: "220.4 MiB".into(),
+                        remediation: None,
+                    },
+                ],
+            )),
+        });
+
+        app.active_state_mut().toggle_selected();
+        app.open_action_modal();
+        assert_eq!(
+            app.modal.as_ref().expect("clean modal").action,
+            TuiAction::ApplyCleanSafe {
+                rule_ids: vec!["npm-cache".into()],
             }
         );
     }

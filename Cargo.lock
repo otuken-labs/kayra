@@ -514,6 +514,8 @@ dependencies = [
  "anyhow",
  "otuken-core",
  "serde",
+ "serde_json",
+ "walkdir",
 ]
 
 [[package]]
