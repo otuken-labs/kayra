@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod clean;
 pub mod doctor;
+pub mod self_update;
 pub mod setup;
 pub mod tweaks;
 pub mod update;

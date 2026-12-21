@@ -21,5 +21,8 @@ otuken-core.workspace = true
 serde_json.workspace = true
 which.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+tray-icon = { version = "0.28", default-features = false }
+
 [lints]
 workspace = true

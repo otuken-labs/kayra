@@ -175,6 +175,15 @@ enum Commands {
         #[arg(long)]
         list_backups: bool,
     },
+    /// Check for a newer Kayra release on GitHub or upgrade via Homebrew.
+    SelfUpdate {
+        /// Check only without modifying installation (default unless --apply is passed).
+        #[arg(long)]
+        check: bool,
+        /// Run `brew upgrade otuken-labs/tap/kayra` (or open GitHub Releases for standalone installs).
+        #[arg(long)]
+        apply: bool,
+    },
 }
 
 #[tokio::main]
@@ -305,6 +314,9 @@ async fn dispatch(
                     json,
                 },
             )
+        }
+        Commands::SelfUpdate { check, apply } => {
+            modules::self_update::run(info, check || !apply, json).await
         }
     }
 }

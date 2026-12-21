@@ -7,6 +7,7 @@ use otuken_core::history::HistoryEntry;
 use otuken_core::model::{
     AppEntry, AppPresetBundle, CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo, RiskLevel,
 };
+use otuken_core::self_update::ReleaseCheck;
 
 /// Navigation sections in the Kayra desktop sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -216,6 +217,7 @@ pub enum ActionKind {
     VerifyLatestBackup(PathBuf),
     ApplyTweaks(Vec<String>),
     RevertLatestTweaks(PathBuf),
+    SelfUpdate(ReleaseCheck),
 }
 
 /// Interactive confirmation request displayed before any mutating operation.
@@ -360,6 +362,8 @@ pub struct GuiState {
     pub backup_meta: BackupMeta,
     pub tweaks_meta: TweaksMeta,
     pub history: Vec<HistoryEntry>,
+    pub release_check: Option<ReleaseCheck>,
+    pub update_banner_dismissed: bool,
     pub pending_action: Option<PendingAction>,
     pub action_running: bool,
     pub log_open: bool,
@@ -380,6 +384,8 @@ impl GuiState {
             backup_meta: BackupMeta::default(),
             tweaks_meta: TweaksMeta::default(),
             history: Vec::new(),
+            release_check: None,
+            update_banner_dismissed: false,
             pending_action: None,
             action_running: false,
             log_open: false,
