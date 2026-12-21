@@ -1,5 +1,10 @@
 # Kayra
 
+[![CI](https://github.com/otuken-labs/kayra/actions/workflows/ci.yml/badge.svg)](https://github.com/otuken-labs/kayra/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/otuken-labs/kayra?sort=semver)](https://github.com/otuken-labs/kayra/releases)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
+
 > Cross-platform developer environment toolbox & maintenance hub in Rust — **setup, parallel updates, whitelist-protected disk cleanup, environment doctor, verified config snapshots, and reversible OS tweaks.**
 
 Part of the **[Otuken Labs](https://github.com/otuken-labs)** open-source developer tools ecosystem.
@@ -85,13 +90,13 @@ kayra tweaks --revert ~/.local/state/kayra/tweaks-backup-<timestamp>.json
 
 ```text
 kayra/
-├── catalog/                    # Community-extensible YAML catalogs
-│   ├── presets.yaml
-│   ├── clean-rules.yaml
-│   ├── doctor-rules.yaml
-│   └── tweaks.yaml
 └── crates/
-    ├── otuken-core/            # Shared models, platform adapters, YAML, backup, tweaks & history
+    ├── otuken-core/            # Shared models, platform adapters, YAML catalogs, backup, tweaks & history
+    │   └── catalog/            # Community-extensible YAML catalogs (bundled into crate)
+    │       ├── presets.yaml
+    │       ├── clean-rules.yaml
+    │       ├── doctor-rules.yaml
+    │       └── tweaks.yaml
     ├── otuken-alaz/            # Whitelist-protected developer disk cleanup engine
     ├── kayra-tui/              # 6-tab ratatui interactive TUI
     └── kayra/                  # Main CLI & TUI binary
