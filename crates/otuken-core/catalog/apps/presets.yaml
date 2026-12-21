@@ -11,10 +11,13 @@ presets:
       - ghostty
       - zed
       - visual-studio-code
+      - android-studio
       - rex-app
       - herdr-app
       - obsidian
       - podman
+      - podman-desktop
+      - postman
       - starship
       - lazygit
       - tmux

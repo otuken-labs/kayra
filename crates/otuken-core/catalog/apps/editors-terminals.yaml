@@ -83,3 +83,12 @@ apps:
     package: herdr-app
     app_bundle: Herdr.app
     foss: true
+
+  - id: android-studio
+    name: Android Studio
+    category: editors-terminals
+    description: Official IDE and SDK manager for Android and React Native builds.
+    kind: brew_cask
+    package: android-studio
+    app_bundle: Android Studio.app
+    foss: false

@@ -16,6 +16,15 @@ apps:
     package: podman
     foss: true
 
+  - id: podman-desktop
+    name: Podman Desktop
+    category: containers-cloud
+    description: Open-source graphical desktop UI for managing Podman containers and Kubernetes.
+    kind: brew_cask
+    package: podman-desktop
+    app_bundle: Podman Desktop.app
+    foss: true
+
   - id: docker-compose
     name: Docker Compose
     category: containers-cloud

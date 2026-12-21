@@ -154,6 +154,15 @@ apps:
     app_bundle: Windows App.app
     foss: false
 
+  - id: postman
+    name: Postman
+    category: utilities
+    description: API platform for building, testing, and documenting HTTP/REST/GraphQL APIs.
+    kind: brew_cask
+    package: postman
+    app_bundle: Postman.app
+    foss: false
+
   - id: ca-certificates
     name: ca-certificates
     category: utilities
