@@ -1,0 +1,282 @@
+# Declarative, backup-first, reversible OS tweaks catalog (community-extensible)
+tweaks:
+  # --- Developer Ergonomics ---
+  - id: finder-show-all-extensions
+    category: developer
+    name: Show All Filename Extensions
+    description: Always display file extensions in Finder and file dialogs.
+    platforms: [macos]
+    risk: zero
+    domain: NSGlobalDomain
+    key: AppleShowAllExtensions
+    value_type: bool
+    value: "true"
+    restart_services: [Finder]
+
+  - id: finder-show-path-bar
+    category: developer
+    name: Show Finder Path Bar
+    description: Display the full folder path bar at the bottom of Finder windows.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.finder
+    key: ShowPathbar
+    value_type: bool
+    value: "true"
+    restart_services: [Finder]
+
+  - id: finder-show-status-bar
+    category: developer
+    name: Show Finder Status Bar
+    description: Display item count and available disk space in Finder windows.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.finder
+    key: ShowStatusBar
+    value_type: bool
+    value: "true"
+    restart_services: [Finder]
+
+  - id: finder-default-list-view
+    category: developer
+    name: Default Finder to List View
+    description: Prefer list view (Nlsv) in new Finder windows.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.finder
+    key: FXPreferredViewStyle
+    value_type: string
+    value: Nlsv
+    restart_services: [Finder]
+
+  - id: finder-search-current-folder
+    category: developer
+    name: Search Current Folder by Default
+    description: Scope Finder searches to the current directory instead of This Mac.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.finder
+    key: FXDefaultSearchScope
+    value_type: string
+    value: SCcf
+    restart_services: [Finder]
+
+  - id: finder-no-dsstore-network
+    category: developer
+    name: Avoid .DS_Store on Network Volumes
+    description: Prevent macOS from writing .DS_Store metadata files to network shares.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.desktopservices
+    key: DSDontWriteNetworkStores
+    value_type: bool
+    value: "true"
+
+  - id: finder-no-dsstore-usb
+    category: developer
+    name: Avoid .DS_Store on USB Volumes
+    description: Prevent macOS from writing .DS_Store metadata files to removable drives.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.desktopservices
+    key: DSDontWriteUSBStores
+    value_type: bool
+    value: "true"
+
+  - id: keyboard-disable-smart-quotes
+    category: developer
+    name: Disable Smart Quotes
+    description: Prevent automatic curly quote substitution when typing code or commands.
+    platforms: [macos]
+    risk: zero
+    domain: NSGlobalDomain
+    key: NSAutomaticQuoteSubstitutionEnabled
+    value_type: bool
+    value: "false"
+
+  - id: keyboard-disable-smart-dashes
+    category: developer
+    name: Disable Smart Dashes
+    description: Prevent automatic em-dash substitution when typing CLI flags (--).
+    platforms: [macos]
+    risk: zero
+    domain: NSGlobalDomain
+    key: NSAutomaticDashSubstitutionEnabled
+    value_type: bool
+    value: "false"
+
+  - id: keyboard-press-and-hold-off
+    category: developer
+    name: Enable Key Repeat Over Accent Picker
+    description: Disable press-and-hold accent menu so holding keys repeats (essential for Vim/editors).
+    platforms: [macos]
+    risk: low
+    domain: NSGlobalDomain
+    key: ApplePressAndHoldEnabled
+    value_type: bool
+    value: "false"
+
+  - id: save-panel-expanded
+    category: developer
+    name: Expand Save Panel by Default
+    description: Always open the expanded file save dialog.
+    platforms: [macos]
+    risk: zero
+    domain: NSGlobalDomain
+    key: NSNavPanelExpandedStateForSaveMode
+    value_type: bool
+    value: "true"
+
+  # --- Privacy ---
+  - id: privacy-disable-personalized-ads
+    category: privacy
+    name: Disable Personalized Apple Ads
+    description: Opt out of personalized advertising telemetry in Apple apps.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.AdLib
+    key: allowApplePersonalizedAdvertising
+    value_type: bool
+    value: "false"
+
+  - id: privacy-crash-reporter-none
+    category: privacy
+    name: Disable Crash Reporter Dialog
+    description: Suppress crash report popups during local native development.
+    platforms: [macos]
+    risk: low
+    domain: com.apple.CrashReporter
+    key: DialogType
+    value_type: string
+    value: none
+
+  - id: safari-show-full-url
+    category: privacy
+    name: Show Full URL in Safari Address Bar
+    description: Display complete URLs in Safari to spot phishing and inspect query strings.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.Safari
+    key: ShowFullURLInSmartSearchField
+    value_type: bool
+    value: "true"
+    requires_full_disk_access: true
+
+  - id: safari-disable-search-suggestions
+    category: privacy
+    name: Disable Safari Search Suggestions
+    description: Prevent Safari from sending keystrokes to remote search suggestion servers.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.Safari
+    key: SuppressSearchSuggestions
+    value_type: bool
+    value: "true"
+    requires_full_disk_access: true
+
+  - id: safari-enable-develop-menu
+    category: privacy
+    name: Enable Safari Develop Menu
+    description: Enable the Web Inspector and Develop menu in Safari.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.Safari
+    key: IncludeDevelopMenu
+    value_type: bool
+    value: "true"
+    requires_full_disk_access: true
+
+  # --- UI & Dock Preferences ---
+  - id: dock-autohide
+    category: ui
+    name: Auto-Hide the Dock
+    description: Automatically hide and show the Dock to maximize vertical screen space.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.dock
+    key: autohide
+    value_type: bool
+    value: "true"
+    restart_services: [Dock]
+
+  - id: dock-autohide-delay-zero
+    category: ui
+    name: Remove Dock Auto-Hide Delay
+    description: Make the auto-hidden Dock appear immediately when hovering the edge.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.dock
+    key: autohide-delay
+    value_type: float
+    value: "0.0"
+    restart_services: [Dock]
+
+  - id: dock-hide-recents
+    category: ui
+    name: Hide Recent Apps in Dock
+    description: Do not show recently used applications in the Dock.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.dock
+    key: show-recents
+    value_type: bool
+    value: "false"
+    restart_services: [Dock]
+
+  - id: dock-minimize-scale
+    category: ui
+    name: Use Fast Scale Minimize Effect
+    description: Replace genie minimize animation with the faster scale effect.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.dock
+    key: mineffect
+    value_type: string
+    value: scale
+    restart_services: [Dock]
+
+  - id: screenshots-disable-shadow
+    category: ui
+    name: Disable Screenshot Window Shadows
+    description: Capture crisp window screenshots without drop-shadow padding.
+    platforms: [macos]
+    risk: zero
+    domain: com.apple.screencapture
+    key: disable-shadow
+    value_type: bool
+    value: "true"
+    restart_services: [SystemUIServer]
+
+  # --- Performance ---
+  - id: perf-fast-key-repeat
+    category: performance
+    name: Fast Keyboard Repeat Rate
+    description: Set a snappy key repeat rate (2) for faster cursor navigation.
+    platforms: [macos]
+    risk: low
+    domain: NSGlobalDomain
+    key: KeyRepeat
+    value_type: int
+    value: "2"
+
+  - id: perf-short-initial-key-repeat
+    category: performance
+    name: Short Initial Key Repeat Delay
+    description: Reduce delay before key repeat starts (15).
+    platforms: [macos]
+    risk: low
+    domain: NSGlobalDomain
+    key: InitialKeyRepeat
+    value_type: int
+    value: "15"
+
+  - id: perf-window-resize-speed
+    category: performance
+    name: Instant Cocoa Window Resize Animation
+    description: Speed up Cocoa sheet and window resize transitions (0.001s).
+    platforms: [macos]
+    risk: low
+    domain: NSGlobalDomain
+    key: NSWindowResizeTime
+    value_type: float
+    value: "0.001"

@@ -162,3 +162,60 @@ pub struct DoctorRule {
 pub struct DoctorCatalog {
     pub checks: Vec<DoctorRule>,
 }
+
+/// Typed representation for OS preference values in `catalog/tweaks.yaml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TweakValueType {
+    Bool,
+    Int,
+    Float,
+    String,
+}
+
+/// Declarative, reversible OS tweak rule.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TweakRule {
+    pub id: String,
+    pub category: String,
+    pub name: String,
+    pub description: String,
+    #[serde(default)]
+    pub platforms: Vec<PlatformKind>,
+    pub risk: RiskLevel,
+    pub domain: String,
+    pub key: String,
+    pub value_type: TweakValueType,
+    pub value: String,
+    #[serde(default)]
+    pub requires_elevation: bool,
+    #[serde(default)]
+    pub requires_full_disk_access: bool,
+    #[serde(default)]
+    pub restart_services: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TweakCatalog {
+    pub tweaks: Vec<TweakRule>,
+}
+
+/// Optional user-supplied macOS Dock layout section.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockSection {
+    pub name: String,
+    #[serde(default)]
+    pub apps: Vec<String>,
+}
+
+/// Optional user-supplied macOS Dock layout specification (`--dock <layout.yaml>`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockLayout {
+    #[serde(default = "default_true")]
+    pub add_spacers: bool,
+    pub sections: Vec<DockSection>,
+}
+
+const fn default_true() -> bool {
+    true
+}

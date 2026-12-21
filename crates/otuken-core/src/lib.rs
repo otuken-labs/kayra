@@ -10,4 +10,5 @@ pub mod history;
 pub mod model;
 pub mod platform;
 pub mod setup;
+pub mod tweaks;
 pub mod update;
