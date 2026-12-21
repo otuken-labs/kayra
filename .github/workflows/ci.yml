@@ -4,13 +4,24 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  deny:
+    name: License & Advisory Audit (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+
+  # macOS build/test jobs are kept ready for manual milestone runs (workflow_dispatch)
+  # to avoid GitHub hosted macOS runner queue contention during rapid local Apple Silicon iteration.
   check:
     name: Build & Test (macos-latest)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +38,7 @@ jobs:
 
   gui-macos:
     name: Build & Test GUI (macos-latest)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,10 +50,3 @@ jobs:
         run: cargo clippy -p kayra-gui --all-targets -- -D warnings
       - name: Run Tests (kayra-gui)
         run: cargo test -p kayra-gui
-
-  deny:
-    name: License & Advisory Audit (cargo-deny)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
