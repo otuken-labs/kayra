@@ -85,7 +85,7 @@ pub enum TuiAction {
     ApplySetup { preset_id: String },
     ApplyUpdate { sections: Vec<String> },
     ApplyCleanSafe { rule_ids: Vec<String> },
-    RunDoctor,
+    RunDoctor { fix: bool },
     RunBackupDryRun,
     ApplyTweaks { only: Option<String> },
 }
@@ -327,11 +327,7 @@ impl AppState {
                     action: TuiAction::ApplyCleanSafe { rule_ids },
                 }
             }
-            TabKind::Doctor => ConfirmModal {
-                title: " Confirm Doctor Check ".into(),
-                message: "Run `kayra doctor` diagnostic summary in terminal output?".into(),
-                action: TuiAction::RunDoctor,
-            },
+            TabKind::Doctor => Self::doctor_modal(state),
             TabKind::Backup => ConfirmModal {
                 title: " Confirm Backup Preview ".into(),
                 message: "Run `kayra backup --dry-run` preview in terminal output?".into(),
@@ -359,6 +355,22 @@ impl AppState {
         };
 
         self.modal = Some(modal);
+    }
+
+    fn doctor_modal(state: &TabState) -> ConfirmModal {
+        if state.items.iter().any(|i| i.status == CheckStatus::Warn) {
+            ConfirmModal {
+                title: " Confirm Doctor Auto-Fix ".into(),
+                message: "Run `kayra doctor --fix` to safely repair missing GUI shims / Starship cache?\n\nExisting non-symlink binaries are never overwritten.".into(),
+                action: TuiAction::RunDoctor { fix: true },
+            }
+        } else {
+            ConfirmModal {
+                title: " Confirm Doctor Check ".into(),
+                message: "Run `kayra doctor` diagnostic summary in terminal output?".into(),
+                action: TuiAction::RunDoctor { fix: false },
+            }
+        }
     }
 }
 

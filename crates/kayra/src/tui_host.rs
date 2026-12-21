@@ -111,8 +111,10 @@ impl TuiHost for KayraTuiHost {
                 dry_run: false,
                 json: false,
             }),
-            TuiAction::RunDoctor => modules::doctor::run(&platform, false, false),
-            TuiAction::RunBackupDryRun => modules::backup::run(&platform, None, false, true, false),
+            TuiAction::RunDoctor { fix } => modules::doctor::run(&platform, *fix, false),
+            TuiAction::RunBackupDryRun => {
+                modules::backup::run(&platform, None, None, false, true, false)
+            }
             TuiAction::ApplyTweaks { only } => modules::tweaks::run(
                 &platform,
                 &TweaksOptions {
