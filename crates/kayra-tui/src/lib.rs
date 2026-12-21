@@ -1,4 +1,4 @@
-//! Interactive 5-tab TUI for Kayra (`Setup | Update | Clean | Doctor | Backup`).
+//! Interactive 6-tab TUI for Kayra (`Setup | Update | Clean | Doctor | Backup | Tweaks`).
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
@@ -13,21 +13,29 @@ use crossterm::terminal::{
 };
 use otuken_core::model::{CheckStatus, DiagnosticItem, ModuleReport, PlatformInfo};
 use ratatui::backend::CrosstermBackend;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Tabs, Wrap};
+use ratatui::widgets::{
+    Block, BorderType, Borders, Clear, List, ListItem, ListState, Padding, Paragraph, Scrollbar,
+    ScrollbarOrientation, ScrollbarState, Tabs, Wrap,
+};
 use ratatui::{Frame, Terminal};
 
-const TAB_TITLES: [&str; 5] = [
-    "1: Setup",
-    "2: Update",
-    "3: Clean (Alaz)",
-    "4: Doctor",
-    "5: Backup",
+const TAB_TITLES: [&str; 6] = [
+    "1 Setup", "2 Update", "3 Clean", "4 Doctor", "5 Backup", "6 Tweaks",
 ];
 
-/// Identifier for each of the 5 Kayra TUI modules.
+const TAB_SUBTITLES: [&str; 6] = [
+    "Declarative developer environment presets (Homebrew + mise)",
+    "Parallel updater across Homebrew, mise, npm, pnpm, CocoaPods, VS Code & Skills",
+    "Whitelist-protected Alaz cache scanner (dry-run preview)",
+    "Environment health checks (CLI tools, macOS GUI shims, Starship cache)",
+    "Dotfiles & toolchain inventory snapshot preview",
+    "Backup-first, reversible OS tweaks (Space to multi-select, Enter to apply)",
+];
+
+/// Identifier for each of the 6 Kayra TUI modules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TabKind {
     Setup = 0,
@@ -35,15 +43,17 @@ pub enum TabKind {
     Clean = 2,
     Doctor = 3,
     Backup = 4,
+    Tweaks = 5,
 }
 
 impl TabKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Setup,
         Self::Update,
         Self::Clean,
         Self::Doctor,
         Self::Backup,
+        Self::Tweaks,
     ];
 
     #[must_use]
@@ -53,18 +63,19 @@ impl TabKind {
 
     #[must_use]
     pub const fn from_index(index: usize) -> Self {
-        match index % 5 {
+        match index % 6 {
             0 => Self::Setup,
             1 => Self::Update,
             2 => Self::Clean,
             3 => Self::Doctor,
-            _ => Self::Backup,
+            4 => Self::Backup,
+            _ => Self::Tweaks,
         }
     }
 
     #[must_use]
     pub const fn supports_multi_select(self) -> bool {
-        matches!(self, Self::Update)
+        matches!(self, Self::Update | Self::Tweaks)
     }
 }
 
@@ -76,6 +87,7 @@ pub enum TuiAction {
     RunCleanDryRun,
     RunDoctor,
     RunBackupDryRun,
+    ApplyTweaks { only: Option<String> },
 }
 
 /// Result of an asynchronous background load for a single tab.
@@ -149,15 +161,47 @@ impl TabState {
     }
 
     fn toggle_selected(&mut self) {
-        if let Some(item) = self.items.get(self.selected) {
-            if !self.checked.remove(&item.id) {
-                self.checked.insert(item.id.clone());
-            }
+        if let Some(item) = self.items.get(self.selected)
+            && !self.checked.remove(&item.id)
+        {
+            self.checked.insert(item.id.clone());
         }
     }
 
     fn current_item(&self) -> Option<&DiagnosticItem> {
         self.items.get(self.selected)
+    }
+
+    fn selected_or_pending_ids(&self) -> Vec<String> {
+        if !self.checked.is_empty() {
+            return self.checked.iter().cloned().collect();
+        }
+        if let Some(item) = self.current_item()
+            && item.status == CheckStatus::Warn
+        {
+            return vec![item.id.clone()];
+        }
+        self.items
+            .iter()
+            .filter(|i| i.status == CheckStatus::Warn)
+            .map(|i| i.id.clone())
+            .collect()
+    }
+
+    fn status_counts(&self) -> (usize, usize, usize, usize) {
+        let mut ok = 0;
+        let mut warn = 0;
+        let mut skipped = 0;
+        let mut error = 0;
+        for item in &self.items {
+            match item.status {
+                CheckStatus::Ok => ok += 1,
+                CheckStatus::Warn => warn += 1,
+                CheckStatus::Skipped => skipped += 1,
+                CheckStatus::Error => error += 1,
+            }
+        }
+        (ok, warn, skipped, error)
     }
 }
 
@@ -172,7 +216,7 @@ struct ConfirmModal {
 struct AppState {
     platform: PlatformInfo,
     active_tab: TabKind,
-    tabs: [TabState; 5],
+    tabs: [TabState; 6],
     modal: Option<ConfirmModal>,
     status_message: String,
     should_quit: bool,
@@ -203,7 +247,7 @@ impl AppState {
     }
 
     fn prev_tab(&mut self) {
-        self.active_tab = TabKind::from_index(self.active_tab.index() + 4);
+        self.active_tab = TabKind::from_index(self.active_tab.index() + TAB_TITLES.len() - 1);
     }
 
     fn select_tab(&mut self, tab: TabKind) {
@@ -214,11 +258,11 @@ impl AppState {
         let tab = result.tab;
         let ok = result.report.is_ok();
         self.tabs[tab.index()].apply_load_result(result.report);
-        if ok {
-            self.status_message = format!("Loaded {}", TAB_TITLES[tab.index()]);
+        self.status_message = if ok {
+            format!("Loaded {}", TAB_TITLES[tab.index()])
         } else {
-            self.status_message = format!("Failed to load {}", TAB_TITLES[tab.index()]);
-        }
+            format!("Failed to load {}", TAB_TITLES[tab.index()])
+        };
     }
 
     fn open_action_modal(&mut self) {
@@ -247,27 +291,12 @@ impl AppState {
                 }
             }
             TabKind::Update => {
-                let sections: Vec<String> = if !state.checked.is_empty() {
-                    state.checked.iter().cloned().collect()
-                } else if let Some(item) = state.current_item()
-                    && item.status == CheckStatus::Warn
-                {
-                    vec![item.id.clone()]
-                } else {
-                    state
-                        .items
-                        .iter()
-                        .filter(|i| i.status == CheckStatus::Warn)
-                        .map(|i| i.id.clone())
-                        .collect()
-                };
-
+                let sections = state.selected_or_pending_ids();
                 if sections.is_empty() {
                     self.status_message =
                         "No pending updates selected or available (press 'r' to refresh)".into();
                     return;
                 }
-
                 ConfirmModal {
                     title: " Confirm Update Apply ".into(),
                     message: format!(
@@ -292,6 +321,25 @@ impl AppState {
                 message: "Run `kayra backup --dry-run` preview in terminal output?".into(),
                 action: TuiAction::RunBackupDryRun,
             },
+            TabKind::Tweaks => {
+                let targets = state.selected_or_pending_ids();
+                if targets.is_empty() {
+                    self.status_message =
+                        "All accessible tweaks are already applied (press 'r' to refresh)".into();
+                    return;
+                }
+                ConfirmModal {
+                    title: " Confirm Tweaks Apply ".into(),
+                    message: format!(
+                        "Apply {} tweak(s): {}?\n\nA lossless JSON backup will be written to ~/.local/state/kayra/ before any change.\nUse `kayra tweaks --revert <backup>` to undo.",
+                        targets.len(),
+                        targets.join(", ")
+                    ),
+                    action: TuiAction::ApplyTweaks {
+                        only: Some(targets.join(",")),
+                    },
+                }
+            }
         };
 
         self.modal = Some(modal);
@@ -396,6 +444,7 @@ fn event_loop(
                 KeyCode::Char('3') => state.select_tab(TabKind::Clean),
                 KeyCode::Char('4') => state.select_tab(TabKind::Doctor),
                 KeyCode::Char('5') => state.select_tab(TabKind::Backup),
+                KeyCode::Char('6') => state.select_tab(TabKind::Tweaks),
                 KeyCode::Down | KeyCode::Char('j') => state.active_state_mut().select_next(),
                 KeyCode::Up | KeyCode::Char('k') => state.active_state_mut().select_prev(),
                 KeyCode::Char(' ') => {
@@ -417,12 +466,12 @@ fn event_loop(
     Ok(())
 }
 
-fn status_badge(status: CheckStatus) -> (&'static str, Color) {
+fn status_meta(status: CheckStatus) -> (&'static str, &'static str, Color) {
     match status {
-        CheckStatus::Ok => ("✓", Color::Green),
-        CheckStatus::Warn => ("!", Color::Yellow),
-        CheckStatus::Error => ("✗", Color::Red),
-        CheckStatus::Skipped => ("•", Color::DarkGray),
+        CheckStatus::Ok => ("✓", "OK", Color::Green),
+        CheckStatus::Warn => ("●", "PENDING", Color::Yellow),
+        CheckStatus::Error => ("✗", "ERROR", Color::Red),
+        CheckStatus::Skipped => ("○", "SKIPPED", Color::DarkGray),
     }
 }
 
@@ -432,75 +481,181 @@ fn draw_ui(frame: &mut Frame, state: &AppState) {
         .margin(1)
         .constraints([
             Constraint::Length(3),
-            Constraint::Min(8),
+            Constraint::Length(1),
+            Constraint::Min(10),
             Constraint::Length(3),
         ])
         .split(frame.area());
 
-    let titles: Vec<Line> = TAB_TITLES
-        .iter()
-        .map(|t| Line::from(Span::styled(*t, Style::default().fg(Color::Cyan))))
-        .collect();
-
-    let header = Tabs::new(titles)
-        .block(Block::default().borders(Borders::ALL).title(format!(
-            " Kayra — Otuken Developer Toolbox ({} / {}) ",
-            state.platform.os.as_str(),
-            state.platform.arch
-        )))
-        .select(state.active_tab.index())
-        .highlight_style(
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        );
-
-    frame.render_widget(header, chunks[0]);
-    draw_body(frame, state, chunks[1]);
-
-    let help = if state.active_tab.supports_multi_select() {
-        format!(
-            "[1-5/Tab] tabs | [↑↓/jk] move | [Space] toggle | [Enter] apply | [r] refresh | [q] quit  •  {}",
-            state.status_message
-        )
-    } else {
-        format!(
-            "[1-5/Tab] tabs | [↑↓/jk] move | [Enter] action | [r] refresh | [q] quit  •  {}",
-            state.status_message
-        )
-    };
-    let footer = Paragraph::new(help)
-        .style(Style::default().fg(Color::DarkGray))
-        .block(Block::default().borders(Borders::ALL));
-    frame.render_widget(footer, chunks[2]);
+    draw_header(frame, state, chunks[0]);
+    draw_summary_strip(frame, state, chunks[1]);
+    draw_main_area(frame, state, chunks[2]);
+    draw_footer(frame, state, chunks[3]);
 
     if let Some(modal) = &state.modal {
-        let area = centered_rect(70, 40, frame.area());
-        frame.render_widget(Clear, area);
-        let text = format!(
-            "{}\n\n[y / Enter] Confirm    [n / Esc] Cancel",
-            modal.message
-        );
-        let popup = Paragraph::new(text)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::Yellow))
-                    .title(modal.title.as_str()),
-            )
-            .wrap(Wrap { trim: true });
-        frame.render_widget(popup, area);
+        draw_modal(frame, modal);
     }
 }
 
-fn draw_body(frame: &mut Frame, state: &AppState, area: Rect) {
+fn draw_header(frame: &mut Frame, state: &AppState, area: Rect) {
+    let titles: Vec<Line> = TAB_TITLES
+        .iter()
+        .map(|t| {
+            Line::from(Span::styled(
+                format!(" {t} "),
+                Style::default().fg(Color::Gray),
+            ))
+        })
+        .collect();
+
+    let header = Tabs::new(titles)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(Color::Cyan))
+                .title(Line::from(vec![
+                    Span::styled(
+                        " ✦ Kayra ",
+                        Style::default()
+                            .fg(Color::Yellow)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        format!(
+                            "· {} / {} ",
+                            state.platform.os.as_str(),
+                            state.platform.arch
+                        ),
+                        Style::default().fg(Color::DarkGray),
+                    ),
+                ])),
+        )
+        .divider(Span::styled("│", Style::default().fg(Color::DarkGray)))
+        .select(state.active_tab.index())
+        .highlight_style(
+            Style::default()
+                .fg(Color::Black)
+                .bg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        );
+
+    frame.render_widget(header, area);
+}
+
+fn draw_summary_strip(frame: &mut Frame, state: &AppState, area: Rect) {
     let tab_state = state.active_state();
-    let title = format!(" {} ", TAB_TITLES[state.active_tab.index()]);
+    let (ok, warn, skipped, error) = tab_state.status_counts();
+
+    let mut spans = vec![
+        Span::styled(
+            format!(" {} ", TAB_SUBTITLES[state.active_tab.index()]),
+            Style::default().fg(Color::DarkGray),
+        ),
+        Span::raw("  "),
+        Span::styled(format!("✓ {ok}"), Style::default().fg(Color::Green)),
+        Span::raw("  "),
+        Span::styled(format!("● {warn}"), Style::default().fg(Color::Yellow)),
+        Span::raw("  "),
+        Span::styled(format!("○ {skipped}"), Style::default().fg(Color::DarkGray)),
+    ];
+
+    if error > 0 {
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled(
+            format!("✗ {error}"),
+            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+        ));
+    }
+
+    if !tab_state.checked.is_empty() {
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled(
+            format!("[{} selected]", tab_state.checked.len()),
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+
+    frame.render_widget(Paragraph::new(Line::from(spans)), area);
+}
+
+fn draw_main_area(frame: &mut Frame, state: &AppState, area: Rect) {
+    let panes = if area.width >= 96 {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(62), Constraint::Percentage(38)])
+            .split(area)
+    } else {
+        Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(62), Constraint::Percentage(38)])
+            .split(area)
+    };
+
+    draw_list_pane(frame, state, panes[0]);
+    draw_inspector_pane(frame, state, panes[1]);
+}
+
+fn build_list_item(item: &DiagnosticItem, multi: bool, checked: bool) -> ListItem<'static> {
+    let (icon, _, color) = status_meta(item.status);
+    let mut spans = Vec::new();
+    if multi {
+        spans.push(Span::styled(
+            if checked { "◉ " } else { "◯ " },
+            Style::default().fg(if checked {
+                Color::Cyan
+            } else {
+                Color::DarkGray
+            }),
+        ));
+    }
+    spans.push(Span::styled(format!("{icon} "), Style::default().fg(color)));
+    spans.push(Span::styled(
+        item.label.clone(),
+        Style::default().fg(Color::White),
+    ));
+    let msg_color = if item.status == CheckStatus::Warn {
+        Color::Yellow
+    } else {
+        Color::DarkGray
+    };
+    spans.push(Span::styled(
+        format!("  · {}", item.message),
+        Style::default().fg(msg_color),
+    ));
+    ListItem::new(Line::from(spans))
+}
+
+fn draw_list_pane(frame: &mut Frame, state: &AppState, area: Rect) {
+    let tab_state = state.active_state();
+    let title = if tab_state.loading {
+        format!(" {} · loading... ", TAB_TITLES[state.active_tab.index()])
+    } else {
+        format!(
+            " {} ({}) ",
+            TAB_TITLES[state.active_tab.index()],
+            tab_state.items.len()
+        )
+    };
+
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(Color::Cyan))
+        .padding(Padding::horizontal(1))
+        .title(Span::styled(
+            title,
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
+        ));
 
     if tab_state.loading && tab_state.items.is_empty() {
-        let loading = Paragraph::new("Loading live module data...")
+        let loading = Paragraph::new("Fetching live module status in the background...")
             .style(Style::default().fg(Color::Cyan))
-            .block(Block::default().borders(Borders::ALL).title(title))
+            .block(block)
             .wrap(Wrap { trim: true });
         frame.render_widget(loading, area);
         return;
@@ -508,10 +663,10 @@ fn draw_body(frame: &mut Frame, state: &AppState, area: Rect) {
 
     if let Some(err) = &tab_state.error {
         let err_widget = Paragraph::new(format!(
-            "Error loading module: {err}\n\nPress [r] to retry."
+            "Error loading module:\n{err}\n\nPress [r] to retry."
         ))
         .style(Style::default().fg(Color::Red))
-        .block(Block::default().borders(Borders::ALL).title(title))
+        .block(block)
         .wrap(Wrap { trim: true });
         frame.render_widget(err_widget, area);
         return;
@@ -521,29 +676,7 @@ fn draw_body(frame: &mut Frame, state: &AppState, area: Rect) {
     let list_items: Vec<ListItem> = tab_state
         .items
         .iter()
-        .map(|item| {
-            let (icon, color) = status_badge(item.status);
-            let checkbox = if multi {
-                if tab_state.checked.contains(&item.id) {
-                    "[x] "
-                } else {
-                    "[ ] "
-                }
-            } else {
-                ""
-            };
-            let line = Line::from(vec![
-                Span::styled(checkbox, Style::default().fg(Color::Cyan)),
-                Span::styled(format!("{icon} "), Style::default().fg(color)),
-                Span::styled(format!("[{}] ", item.id), Style::default().fg(Color::Gray)),
-                Span::styled(
-                    format!("{}: ", item.label),
-                    Style::default().add_modifier(Modifier::BOLD),
-                ),
-                Span::raw(item.message.clone()),
-            ]);
-            ListItem::new(line)
-        })
+        .map(|item| build_list_item(item, multi, tab_state.checked.contains(&item.id)))
         .collect();
 
     let mut list_state = ListState::default();
@@ -551,23 +684,183 @@ fn draw_body(frame: &mut Frame, state: &AppState, area: Rect) {
         list_state.select(Some(tab_state.selected));
     }
 
-    let block_title = if tab_state.loading {
-        format!(" {} (refreshing...) ", TAB_TITLES[state.active_tab.index()])
-    } else {
-        title
-    };
-
     let list = List::new(list_items)
-        .block(Block::default().borders(Borders::ALL).title(block_title))
+        .block(block)
         .highlight_style(
             Style::default()
                 .bg(Color::DarkGray)
                 .fg(Color::White)
                 .add_modifier(Modifier::BOLD),
         )
-        .highlight_symbol("▶ ");
+        .highlight_symbol("▸ ");
 
     frame.render_stateful_widget(list, area, &mut list_state);
+
+    if tab_state.items.len() > usize::from(area.height.saturating_sub(2)) {
+        let mut scroll_state =
+            ScrollbarState::new(tab_state.items.len()).position(tab_state.selected);
+        frame.render_stateful_widget(
+            Scrollbar::new(ScrollbarOrientation::VerticalRight)
+                .begin_symbol(None)
+                .end_symbol(None),
+            area,
+            &mut scroll_state,
+        );
+    }
+}
+
+fn draw_inspector_pane(frame: &mut Frame, state: &AppState, area: Rect) {
+    let tab_state = state.active_state();
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(Color::DarkGray))
+        .padding(Padding::new(1, 1, 1, 1))
+        .title(Span::styled(" Details ", Style::default().fg(Color::Gray)));
+
+    let Some(item) = tab_state.current_item() else {
+        let empty = Paragraph::new("Select an item to inspect details.")
+            .style(Style::default().fg(Color::DarkGray))
+            .block(block);
+        frame.render_widget(empty, area);
+        return;
+    };
+
+    let (icon, status_label, color) = status_meta(item.status);
+    let mut lines = vec![
+        Line::from(Span::styled(
+            item.label.clone(),
+            Style::default()
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(vec![
+            Span::styled("ID: ", Style::default().fg(Color::DarkGray)),
+            Span::styled(item.id.clone(), Style::default().fg(Color::Cyan)),
+        ]),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("Status: ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                format!(" {icon} {status_label} "),
+                Style::default()
+                    .fg(Color::Black)
+                    .bg(color)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Details",
+            Style::default()
+                .fg(Color::Gray)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::raw(item.message.clone())),
+    ];
+
+    if let Some(fix) = &item.remediation {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "Command / Remediation",
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )));
+        lines.push(Line::from(Span::styled(
+            fix.clone(),
+            Style::default().fg(Color::Cyan),
+        )));
+    }
+
+    let inspector = Paragraph::new(lines).block(block).wrap(Wrap { trim: true });
+    frame.render_widget(inspector, area);
+}
+
+fn keycap(key: &'static str, label: &'static str) -> Vec<Span<'static>> {
+    vec![
+        Span::styled(
+            format!(" {key} "),
+            Style::default()
+                .fg(Color::Black)
+                .bg(Color::Gray)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(format!(" {label}  "), Style::default().fg(Color::Gray)),
+    ]
+}
+
+fn draw_footer(frame: &mut Frame, state: &AppState, area: Rect) {
+    let mut spans = Vec::new();
+    spans.extend(keycap("1-6", "Tabs"));
+    spans.extend(keycap("↑↓", "Move"));
+    if state.active_tab.supports_multi_select() {
+        spans.extend(keycap("Space", "Toggle"));
+    }
+    spans.extend(keycap("Enter", "Apply"));
+    spans.extend(keycap("r", "Refresh"));
+    spans.extend(keycap("q", "Quit"));
+    spans.push(Span::styled("│ ", Style::default().fg(Color::DarkGray)));
+    spans.push(Span::styled(
+        state.status_message.clone(),
+        Style::default().fg(Color::Cyan),
+    ));
+
+    let footer = Paragraph::new(Line::from(spans)).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(Color::DarkGray)),
+    );
+    frame.render_widget(footer, area);
+}
+
+fn draw_modal(frame: &mut Frame, modal: &ConfirmModal) {
+    let area = centered_rect(64, 38, frame.area());
+    frame.render_widget(Clear, area);
+
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(Color::Yellow))
+        .padding(Padding::new(2, 2, 1, 1))
+        .title(Span::styled(
+            modal.title.as_str(),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ));
+
+    let mut lines: Vec<Line> = modal
+        .message
+        .lines()
+        .map(|l| Line::from(Span::raw(l.to_string())))
+        .collect();
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::styled(
+            " y / Enter ",
+            Style::default()
+                .fg(Color::Black)
+                .bg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::raw(" Confirm    "),
+        Span::styled(
+            " n / Esc ",
+            Style::default()
+                .fg(Color::White)
+                .bg(Color::DarkGray)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::raw(" Cancel"),
+    ]));
+
+    let popup = Paragraph::new(lines)
+        .alignment(Alignment::Left)
+        .block(block)
+        .wrap(Wrap { trim: true });
+    frame.render_widget(popup, area);
 }
 
 fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
@@ -617,7 +910,7 @@ mod tests {
         let mut app = AppState::new(sample_platform());
         assert_eq!(app.active_tab, TabKind::Setup);
         app.prev_tab();
-        assert_eq!(app.active_tab, TabKind::Backup);
+        assert_eq!(app.active_tab, TabKind::Tweaks);
         app.next_tab();
         assert_eq!(app.active_tab, TabKind::Setup);
         app.select_tab(TabKind::Doctor);
@@ -695,6 +988,54 @@ mod tests {
             modal.action,
             TuiAction::ApplySetup {
                 preset_id: "minimal".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn tweaks_modal_supports_single_and_multi_select() {
+        let mut app = AppState::new(sample_platform());
+        app.select_tab(TabKind::Tweaks);
+        app.apply_load(TabLoadResult {
+            tab: TabKind::Tweaks,
+            report: Ok(sample_report(
+                "tweaks",
+                vec![
+                    DiagnosticItem {
+                        id: "dock-autohide".into(),
+                        label: "[ui] Auto-Hide the Dock".into(),
+                        status: CheckStatus::Warn,
+                        message: "unset -> target=true".into(),
+                        remediation: None,
+                    },
+                    DiagnosticItem {
+                        id: "finder-show-path-bar".into(),
+                        label: "[developer] Show Finder Path Bar".into(),
+                        status: CheckStatus::Warn,
+                        message: "unset -> target=true".into(),
+                        remediation: None,
+                    },
+                ],
+            )),
+        });
+
+        app.open_action_modal();
+        assert_eq!(
+            app.modal.as_ref().expect("modal").action,
+            TuiAction::ApplyTweaks {
+                only: Some("dock-autohide".into()),
+            }
+        );
+        app.modal = None;
+
+        app.active_state_mut().toggle_selected();
+        app.active_state_mut().select_next();
+        app.active_state_mut().toggle_selected();
+        app.open_action_modal();
+        assert_eq!(
+            app.modal.as_ref().expect("modal").action,
+            TuiAction::ApplyTweaks {
+                only: Some("dock-autohide,finder-show-path-bar".into()),
             }
         );
     }

@@ -7,7 +7,12 @@ use otuken_core::model::PlatformInfo;
 use otuken_core::update::UpdateSection;
 use tokio::runtime::Handle;
 
-use crate::modules::{self, setup::SetupOptions, update::UpdateOptions};
+use crate::modules::{
+    self,
+    setup::SetupOptions,
+    tweaks::{TweaksMode, TweaksOptions},
+    update::UpdateOptions,
+};
 
 pub struct KayraTuiHost {
     platform: PlatformInfo,
@@ -44,6 +49,12 @@ impl TuiHost for KayraTuiHost {
                 .unwrap_or_else(|e| Err(e.to_string())),
                 TabKind::Backup => tokio::task::spawn_blocking(move || {
                     Ok(modules::backup::build_report(&platform, None, false, true))
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string())),
+                TabKind::Tweaks => tokio::task::spawn_blocking(move || {
+                    modules::tweaks::build_report(&platform, None, None, None)
+                        .map_err(|e| e.to_string())
                 })
                 .await
                 .unwrap_or_else(|e| Err(e.to_string())),
@@ -86,6 +97,16 @@ impl TuiHost for KayraTuiHost {
             TuiAction::RunCleanDryRun => modules::clean::run(CleanProfile::Safe, None, true, false),
             TuiAction::RunDoctor => modules::doctor::run(&platform, false, false),
             TuiAction::RunBackupDryRun => modules::backup::run(&platform, None, false, true, false),
+            TuiAction::ApplyTweaks { only } => modules::tweaks::run(
+                &platform,
+                &TweaksOptions {
+                    mode: TweaksMode::Apply,
+                    only: only.clone(),
+                    skip: None,
+                    catalog_path: None,
+                    json: false,
+                },
+            ),
         }
     }
 }

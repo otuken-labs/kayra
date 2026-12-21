@@ -10,6 +10,7 @@ use otuken_core::fs_utils::ensure_valid_cwd;
 use otuken_core::platform;
 
 use crate::modules::setup::SetupOptions;
+use crate::modules::tweaks::{TweaksMode, TweaksOptions};
 use crate::modules::update::UpdateOptions;
 use crate::tui_host::KayraTuiHost;
 
@@ -116,6 +117,33 @@ enum Commands {
         #[arg(long)]
         apply: bool,
     },
+    /// Inspect, apply, or revert declarative OS tweaks and optional macOS Dock layouts.
+    Tweaks {
+        /// List available tweaks without reading current OS values.
+        #[arg(long)]
+        list: bool,
+        /// Comma-separated categories or tweak IDs to include (e.g. developer, dock-autohide).
+        #[arg(long)]
+        only: Option<String>,
+        /// Comma-separated categories or tweak IDs to exclude.
+        #[arg(long)]
+        skip: Option<String>,
+        /// Optional custom tweaks YAML file.
+        #[arg(long)]
+        catalog: Option<PathBuf>,
+        /// Optional user-supplied macOS Dock layout YAML file (explicit opt-in).
+        #[arg(long)]
+        dock: Option<PathBuf>,
+        /// Apply pending tweaks (writes a lossless JSON backup before mutating).
+        #[arg(long)]
+        apply: bool,
+        /// Revert tweaks from a previously saved backup JSON file.
+        #[arg(long, value_name = "BACKUP")]
+        revert: Option<PathBuf>,
+        /// List saved tweak backups in ~/.local/state/kayra/.
+        #[arg(long)]
+        list_backups: bool,
+    },
 }
 
 #[tokio::main]
@@ -184,5 +212,39 @@ async fn main() -> Result<()> {
             include_ssh,
             apply,
         }) => modules::backup::run(&info, output.as_deref(), include_ssh, !apply, cli.json),
+        Some(Commands::Tweaks {
+            list,
+            only,
+            skip,
+            catalog,
+            dock,
+            apply,
+            revert,
+            list_backups,
+        }) => {
+            let mode = if list_backups {
+                TweaksMode::ListBackups
+            } else if let Some(backup) = revert {
+                TweaksMode::Revert(backup)
+            } else if let Some(layout) = dock {
+                TweaksMode::Dock { layout, apply }
+            } else if list {
+                TweaksMode::List
+            } else if apply {
+                TweaksMode::Apply
+            } else {
+                TweaksMode::Diff
+            };
+            modules::tweaks::run(
+                &info,
+                &TweaksOptions {
+                    mode,
+                    only,
+                    skip,
+                    catalog_path: catalog,
+                    json: cli.json,
+                },
+            )
+        }
     }
 }
