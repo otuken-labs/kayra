@@ -1,0 +1,109 @@
+# Category: Dev Runtimes (mise)
+apps:
+  - id: node
+    name: Node.js 24
+    category: runtimes
+    description: JavaScript runtime managed cleanly via mise.
+    kind: mise
+    package: node
+    version: "24"
+    foss: true
+
+  - id: pnpm
+    name: pnpm 12
+    category: runtimes
+    description: Fast, disk-space-efficient Node.js package manager.
+    kind: mise
+    package: pnpm
+    version: "12"
+    foss: true
+
+  - id: rust
+    name: Rust (stable)
+    category: runtimes
+    description: Systems programming toolchain managed via mise/rustup.
+    kind: mise
+    package: rust
+    version: stable
+    foss: true
+
+  - id: python
+    name: Python 3
+    category: runtimes
+    description: Latest Python 3 runtime managed via mise.
+    kind: mise
+    package: python
+    version: "3"
+    foss: true
+
+  - id: uv
+    name: uv (Python)
+    category: runtimes
+    description: Extremely fast Python package and project manager written in Rust.
+    kind: mise
+    package: uv
+    version: latest
+    foss: true
+
+  - id: dotnet
+    name: .NET 10
+    category: runtimes
+    description: Cross-platform .NET 10 SDK managed via mise.
+    kind: mise
+    package: dotnet
+    version: "10"
+    foss: true
+
+  - id: dotnet-8
+    name: .NET 8 (LTS)
+    category: runtimes
+    description: Cross-platform .NET 8 LTS SDK managed via mise.
+    kind: mise
+    package: dotnet
+    version: "8"
+    foss: true
+
+  - id: java
+    name: Java 17 (Zulu)
+    category: runtimes
+    description: Azul Zulu OpenJDK 17 for Android and JVM builds.
+    kind: mise
+    package: java
+    version: zulu-17
+    foss: true
+
+  - id: ruby
+    name: Ruby 3.4
+    category: runtimes
+    description: Ruby 3.4 runtime for CocoaPods and native gems via mise.
+    kind: mise
+    package: ruby
+    version: "3.4"
+    foss: true
+
+  - id: ruby-4
+    name: Ruby 4
+    category: runtimes
+    description: Ruby 4 runtime managed via mise.
+    kind: mise
+    package: ruby
+    version: "4"
+    foss: true
+
+  - id: go
+    name: Go
+    category: runtimes
+    description: Go programming language toolchain managed via mise.
+    kind: mise
+    package: go
+    version: latest
+    foss: true
+
+  - id: bun
+    name: Bun
+    category: runtimes
+    description: All-in-one JavaScript runtime, bundler, and test runner.
+    kind: mise
+    package: bun
+    version: latest
+    foss: true

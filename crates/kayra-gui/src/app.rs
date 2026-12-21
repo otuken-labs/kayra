@@ -84,9 +84,22 @@ impl KayraApp {
 
             let _ = this.update(cx, |app, cx| {
                 match result {
-                    Ok(LoadedModuleData::Setup { report, breakdowns }) => {
-                        app.state.setup_breakdowns = breakdowns;
+                    Ok(LoadedModuleData::Setup { report, mut meta }) => {
+                        let first_load = app.state.setup_meta.apps.is_empty();
+                        meta.selected_category = app
+                            .state
+                            .setup_meta
+                            .selected_category
+                            .clone()
+                            .filter(|c| meta.categories.contains(c));
+                        meta.active_preset_id
+                            .clone_from(&app.state.setup_meta.active_preset_id);
+                        meta.foss_only = app.state.setup_meta.foss_only;
+                        app.state.setup_meta = meta;
                         app.state.modules[module.index()].apply_result(Ok(report));
+                        if first_load {
+                            let _ = app.state.select_setup_preset("authors-pick");
+                        }
                     }
                     Ok(LoadedModuleData::Clean { report, meta }) => {
                         app.state.clean_meta = meta;
@@ -1087,6 +1100,7 @@ impl KayraApp {
         }
 
         let right_controls = match module {
+            GuiModule::Setup => self.render_setup_controls(cx),
             GuiModule::Clean => self.render_clean_controls(cx),
             GuiModule::Tweaks => self.render_tweaks_controls(cx),
             GuiModule::Backup => self.render_backup_controls(cx),
@@ -1112,11 +1126,171 @@ impl KayraApp {
                     .child(right_controls),
             );
 
+        if module == GuiModule::Setup && !self.state.setup_meta.categories.is_empty() {
+            bar = bar.child(self.render_setup_category_chips(cx));
+        }
+
         if module == GuiModule::Tweaks && !self.state.tweaks_meta.categories.is_empty() {
             bar = bar.child(self.render_tweaks_category_chips(cx));
         }
 
         bar
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn render_setup_controls(&self, cx: &mut Context<Self>) -> Div {
+        let mut row = div().flex().items_center().gap_2();
+
+        for preset in &self.state.setup_meta.presets {
+            let pid = preset.id.clone();
+            let short_name = preset.name.clone();
+            row = row.child(
+                ui_button(
+                    SharedString::from(format!("preset-pick-{pid}")),
+                    short_name,
+                    BtnKind::Ghost,
+                    true,
+                    false,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let count = this.state.select_setup_preset(&pid);
+                    this.state.push_log(format!(
+                        "Selected {count} missing app(s) from preset '{pid}'."
+                    ));
+                    cx.notify();
+                })),
+            );
+        }
+
+        let foss_active = self.state.setup_meta.foss_only;
+        row = row
+            .child(
+                div()
+                    .id("setup-foss-toggle")
+                    .px_2()
+                    .py(px(4.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .bg(if foss_active {
+                        rgb(BG_ROW_SELECTED)
+                    } else {
+                        rgb(BG_CARD)
+                    })
+                    .border_1()
+                    .border_color(if foss_active {
+                        rgb(STATUS_OK)
+                    } else {
+                        rgb(BORDER_SUBTLE)
+                    })
+                    .text_color(if foss_active {
+                        rgb(STATUS_OK)
+                    } else {
+                        rgb(TEXT_MUTED)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.setup_meta.foss_only = !this.state.setup_meta.foss_only;
+                        cx.notify();
+                    }))
+                    .child("FOSS Only"),
+            )
+            .child(
+                ui_button(
+                    "setup-export-btn",
+                    "Export YAML",
+                    BtnKind::Secondary,
+                    true,
+                    false,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let setup_mod = this.state.module(GuiModule::Setup);
+                    let ids: Vec<String> = if setup_mod.checked_ids.is_empty() {
+                        setup_mod
+                            .items
+                            .iter()
+                            .filter(|i| i.status == CheckStatus::Ok)
+                            .map(|i| i.id.clone())
+                            .collect()
+                    } else {
+                        setup_mod.checked_ids.iter().cloned().collect()
+                    };
+                    match backend::export_setup_selection(&ids) {
+                        Ok(path) => this.state.push_log(format!(
+                            "✓ Exported {} app(s) to {}",
+                            ids.len(),
+                            path.display()
+                        )),
+                        Err(err) => this.state.push_log(format!("✗ Export failed: {err}")),
+                    }
+                    this.state.log_open = true;
+                    cx.notify();
+                })),
+            );
+
+        row
+    }
+
+    fn render_setup_category_chips(&self, cx: &mut Context<Self>) -> Div {
+        let selected = self.state.setup_meta.selected_category.as_deref();
+        let mut chips = div().flex().items_center().gap_1();
+
+        let all_active = selected.is_none();
+        chips = chips.child(
+            div()
+                .id("setup-cat-all")
+                .px_2()
+                .py(px(3.))
+                .rounded_full()
+                .cursor_pointer()
+                .text_xs()
+                .bg(if all_active {
+                    rgb(BG_ROW_SELECTED)
+                } else {
+                    rgb(BG_CARD)
+                })
+                .text_color(if all_active {
+                    rgb(ACCENT_AMBER)
+                } else {
+                    rgb(TEXT_MUTED)
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.state.setup_meta.selected_category = None;
+                    cx.notify();
+                }))
+                .child("All Categories"),
+        );
+
+        for cat in &self.state.setup_meta.categories {
+            let is_active = selected == Some(cat.as_str());
+            let cat_owned = cat.clone();
+            chips = chips.child(
+                div()
+                    .id(SharedString::from(format!("setup-cat-{cat}")))
+                    .px_2()
+                    .py(px(3.))
+                    .rounded_full()
+                    .cursor_pointer()
+                    .text_xs()
+                    .bg(if is_active {
+                        rgb(BG_ROW_SELECTED)
+                    } else {
+                        rgb(BG_CARD)
+                    })
+                    .text_color(if is_active {
+                        rgb(ACCENT_AMBER)
+                    } else {
+                        rgb(TEXT_MUTED)
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.state.setup_meta.selected_category = Some(cat_owned.clone());
+                        cx.notify();
+                    }))
+                    .child(cat.clone()),
+            );
+        }
+
+        chips
     }
 
     fn render_clean_controls(&self, cx: &mut Context<Self>) -> Div {
@@ -1507,6 +1681,14 @@ impl KayraApp {
             .child(body);
 
         let mut right = div().flex().items_center().gap_2().flex_shrink_0();
+        if module == GuiModule::Setup
+            && let Some(app) = self.state.setup_meta.apps.get(&item.id)
+        {
+            if app.foss {
+                right = right.child(small_badge("FOSS", STATUS_OK));
+            }
+            right = right.child(small_badge(app.kind.label(), ACCENT_CYAN));
+        }
         if module == GuiModule::Clean
             && let Some(risk) = self.state.clean_meta.rule_risks.get(&item.id).copied()
         {
@@ -1520,6 +1702,7 @@ impl KayraApp {
             )
         {
             let quick_label = match module {
+                GuiModule::Setup => "Install",
                 GuiModule::Clean => "Clean",
                 GuiModule::Update => "Update",
                 _ => "Apply",
@@ -1658,9 +1841,9 @@ impl KayraApp {
             );
 
         if module == GuiModule::Setup
-            && let Some(breakdown) = self.state.setup_breakdowns.get(&item.id)
+            && let Some(app) = self.state.setup_meta.apps.get(&item.id)
         {
-            panel = panel.child(Self::render_setup_breakdown(breakdown));
+            panel = panel.child(Self::render_setup_app_details(app));
         }
 
         if module == GuiModule::Tweaks
@@ -1720,11 +1903,15 @@ impl KayraApp {
         panel
     }
 
-    fn render_setup_breakdown(breakdown: &crate::state::PresetBreakdown) -> Div {
-        let mut list = div()
+    fn render_setup_app_details(app: &otuken_core::model::AppEntry) -> Div {
+        let pkg_spec = match &app.version {
+            Some(ver) => format!("{}@{ver}", app.package),
+            None => app.package.clone(),
+        };
+        div()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap_2()
             .p_3()
             .rounded_md()
             .bg(rgb(BG_CANVAS))
@@ -1735,49 +1922,57 @@ impl KayraApp {
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(TEXT_DIM))
-                    .child(format!(
-                        "PACKAGES ({} missing / {} total)",
-                        breakdown.missing_count(),
-                        breakdown.packages.len()
-                    )),
-            );
-
-        for pkg in &breakdown.packages {
-            let color = if pkg.installed {
-                STATUS_OK
-            } else {
-                STATUS_WARN
-            };
-            list = list.child(
+                    .child("CATALOG METADATA"),
+            )
+            .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap_2()
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(color))
-                                    .child(if pkg.installed { "✓" } else { "!" }),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_PRIMARY))
-                                    .child(pkg.name.clone()),
-                            ),
+                            .text_xs()
+                            .text_color(rgb(TEXT_MUTED))
+                            .child("Category"),
                     )
-                    .child(div().text_xs().text_color(rgb(TEXT_DIM)).child(pkg.kind)),
-            );
-        }
-
-        list
+                    .child(small_badge(app.category.clone(), ACCENT_AMBER)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Manager"))
+                    .child(small_badge(app.kind.label(), ACCENT_CYAN)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Package"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(TEXT_PRIMARY))
+                            .child(pkg_spec),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("License"))
+                    .child(small_badge(
+                        if app.foss {
+                            "Open Source (FOSS)"
+                        } else {
+                            "Proprietary"
+                        },
+                        if app.foss { STATUS_OK } else { TEXT_MUTED },
+                    )),
+            )
     }
 
     fn render_backup_snapshots_list(&self) -> Div {
@@ -2001,11 +2196,498 @@ impl KayraApp {
                     ),
             )
     }
+    #[allow(clippy::too_many_lines)]
+    fn render_setup_workspace(&self, cx: &mut Context<Self>) -> Div {
+        let setup_mod = self.state.module(GuiModule::Setup);
+
+        let body = if setup_mod.loading {
+            div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .text_sm()
+                .text_color(rgb(TEXT_MUTED))
+                .child("Scanning installed Homebrew packages & mise runtimes...")
+        } else if let Some(err) = &setup_mod.error {
+            div().flex().flex_1().p_6().child(
+                div()
+                    .w_full()
+                    .p_4()
+                    .rounded_md()
+                    .bg(rgb(BG_CARD))
+                    .border_1()
+                    .border_color(rgb(STATUS_ERR))
+                    .text_sm()
+                    .text_color(rgb(STATUS_ERR))
+                    .child(format!("Error loading Setup catalog: {err}")),
+            )
+        } else {
+            let mut grid = div()
+                .id("setup-grid-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p_4()
+                .gap_3();
+
+            let cats = &self.state.setup_meta.categories;
+            for chunk in cats.chunks(3) {
+                let mut row = div().flex().w_full().gap_3().min_w_0();
+                for cat in chunk {
+                    row = row.child(self.render_setup_category_card(cat, cx));
+                }
+                grid = grid.child(row);
+            }
+
+            div().flex().flex_1().min_h_0().min_w_0().child(grid)
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(self.render_setup_preset_bar(cx))
+            .child(body)
+            .child(self.render_setup_detail_bar())
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn render_setup_preset_bar(&self, cx: &mut Context<Self>) -> Div {
+        let active_preset = self.state.setup_meta.active_preset_id.as_deref();
+        let mut left = div().flex().items_center().gap_2().flex_wrap();
+
+        for preset in &self.state.setup_meta.presets {
+            let is_active = active_preset == Some(preset.id.as_str());
+            let pid = preset.id.clone();
+            let pname = preset.name.clone();
+            left = left.child(
+                div()
+                    .id(SharedString::from(format!("preset-pill-{pid}")))
+                    .px_3()
+                    .py(px(5.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .bg(if is_active {
+                        rgb(BG_ROW_SELECTED)
+                    } else {
+                        rgb(BG_CARD)
+                    })
+                    .border_1()
+                    .border_color(if is_active {
+                        rgb(ACCENT_AMBER)
+                    } else {
+                        rgb(BORDER_SUBTLE)
+                    })
+                    .text_color(if is_active {
+                        rgb(ACCENT_AMBER)
+                    } else {
+                        rgb(TEXT_SECONDARY)
+                    })
+                    .hover(|s| {
+                        s.border_color(rgb(ACCENT_AMBER))
+                            .text_color(rgb(TEXT_PRIMARY))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let count = this.state.select_setup_preset(&pid);
+                        this.state.push_log(format!(
+                            "Preset '{pid}' active ({count} missing app(s) selected)."
+                        ));
+                        cx.notify();
+                    }))
+                    .child(pname),
+            );
+        }
+
+        let foss_active = self.state.setup_meta.foss_only;
+        let clear_disabled = self.state.module(GuiModule::Setup).checked_ids.is_empty();
+        let right = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .flex_shrink_0()
+            .child(
+                div()
+                    .id("setup-grid-foss-toggle")
+                    .px_2()
+                    .py(px(5.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .bg(if foss_active {
+                        rgb(BG_ROW_SELECTED)
+                    } else {
+                        rgb(BG_CARD)
+                    })
+                    .border_1()
+                    .border_color(if foss_active {
+                        rgb(STATUS_OK)
+                    } else {
+                        rgb(BORDER_SUBTLE)
+                    })
+                    .text_color(if foss_active {
+                        rgb(STATUS_OK)
+                    } else {
+                        rgb(TEXT_MUTED)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.setup_meta.foss_only = !this.state.setup_meta.foss_only;
+                        cx.notify();
+                    }))
+                    .child("FOSS"),
+            )
+            .child(
+                ui_button(
+                    "setup-save-preset-btn",
+                    "+ Save Preset",
+                    BtnKind::Secondary,
+                    true,
+                    false,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(bundle) = this.state.build_new_custom_preset() {
+                        let name = bundle.name.clone();
+                        let id = bundle.id.clone();
+                        match backend::save_user_custom_preset(bundle.clone()) {
+                            Ok(path) => {
+                                this.state.setup_meta.presets.push(bundle);
+                                this.state.setup_meta.active_preset_id = Some(id);
+                                this.state.push_log(format!(
+                                    "✓ Saved custom preset '{name}' to {}",
+                                    path.display()
+                                ));
+                            }
+                            Err(err) => {
+                                this.state
+                                    .push_log(format!("✗ Failed to save custom preset: {err}"));
+                            }
+                        }
+                        this.state.log_open = true;
+                        cx.notify();
+                    }
+                })),
+            )
+            .child(
+                ui_button(
+                    "setup-grid-export-btn",
+                    "Export",
+                    BtnKind::Ghost,
+                    true,
+                    false,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let setup_mod = this.state.module(GuiModule::Setup);
+                    let ids: Vec<String> = if setup_mod.checked_ids.is_empty() {
+                        setup_mod
+                            .items
+                            .iter()
+                            .filter(|i| i.status == CheckStatus::Ok)
+                            .map(|i| i.id.clone())
+                            .collect()
+                    } else {
+                        setup_mod.checked_ids.iter().cloned().collect()
+                    };
+                    match backend::export_setup_selection(&ids) {
+                        Ok(path) => this.state.push_log(format!(
+                            "✓ Exported {} app(s) to {}",
+                            ids.len(),
+                            path.display()
+                        )),
+                        Err(err) => this.state.push_log(format!("✗ Export failed: {err}")),
+                    }
+                    this.state.log_open = true;
+                    cx.notify();
+                })),
+            )
+            .child(
+                ui_button(
+                    "setup-grid-clear-btn",
+                    "Clear",
+                    BtnKind::Ghost,
+                    true,
+                    clear_disabled,
+                )
+                .when(!clear_disabled, |b| {
+                    b.on_click(cx.listener(|this, _, _, cx| {
+                        this.state.setup_meta.active_preset_id = None;
+                        this.state.modules[GuiModule::Setup.index()].clear_checked();
+                        cx.notify();
+                    }))
+                }),
+            );
+
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .px_6()
+            .py_2()
+            .bg(rgb(BG_SIDEBAR))
+            .border_b_1()
+            .border_color(rgb(BORDER_SUBTLE))
+            .child(left)
+            .child(right)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn render_setup_category_card(&self, category: &str, cx: &mut Context<Self>) -> Div {
+        let setup_mod = self.state.module(GuiModule::Setup);
+        let foss_only = self.state.setup_meta.foss_only;
+        let all_selected = self.state.is_setup_category_selected(category);
+
+        let mut installed_count = 0_usize;
+        let mut total_count = 0_usize;
+        let mut rows = div().flex().flex_col().gap(px(2.));
+
+        for (idx, item) in setup_mod.items.iter().enumerate() {
+            let Some(app) = self.state.setup_meta.apps.get(&item.id) else {
+                continue;
+            };
+            if app.category != category {
+                continue;
+            }
+            if foss_only && !app.foss {
+                continue;
+            }
+            total_count += 1;
+            let is_installed = item.status == CheckStatus::Ok;
+            if is_installed {
+                installed_count += 1;
+            }
+            let is_checked = setup_mod.checked_ids.contains(&item.id);
+            let is_focused = setup_mod.selected_index == Some(idx);
+            let app_id = item.id.clone();
+
+            let marker = if is_installed {
+                div()
+                    .size(px(15.))
+                    .flex_shrink_0()
+                    .rounded_full()
+                    .bg(rgba(status_tint(CheckStatus::Ok)))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(STATUS_OK))
+                    .child("✓")
+            } else {
+                div()
+                    .size(px(15.))
+                    .flex_shrink_0()
+                    .rounded_sm()
+                    .border_1()
+                    .border_color(if is_checked {
+                        rgb(ACCENT_AMBER)
+                    } else {
+                        rgb(BORDER_STRONG)
+                    })
+                    .bg(if is_checked {
+                        rgb(ACCENT_AMBER)
+                    } else {
+                        rgb(BG_CANVAS)
+                    })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(BG_CANVAS))
+                    .child(if is_checked { "✓" } else { "" })
+            };
+
+            rows = rows.child(
+                div()
+                    .id(SharedString::from(format!("setup-app-{idx}")))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .px_2()
+                    .py(px(5.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .bg(if is_focused {
+                        rgb(BG_ROW_SELECTED)
+                    } else {
+                        rgba(0x0000_0000)
+                    })
+                    .hover(|s| s.bg(rgb(BG_ROW_HOVER)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.state.modules[GuiModule::Setup.index()].select(idx);
+                        if !is_installed {
+                            this.state.setup_meta.active_preset_id = None;
+                            this.state.modules[GuiModule::Setup.index()].toggle_checked(&app_id);
+                        }
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .min_w_0()
+                            .flex_1()
+                            .child(marker)
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(if is_checked {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .text_color(if is_installed {
+                                        rgb(TEXT_MUTED)
+                                    } else {
+                                        rgb(TEXT_PRIMARY)
+                                    })
+                                    .child(app.name.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .flex_shrink_0()
+                            .when(app.foss, |d| {
+                                d.child(div().size(px(5.)).rounded_full().bg(rgb(STATUS_OK)))
+                            })
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child(app.kind.label()),
+                            ),
+                    ),
+            );
+        }
+
+        let cat_owned = category.to_string();
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .p_3()
+            .gap_2()
+            .rounded_lg()
+            .bg(rgb(BG_CARD))
+            .border_1()
+            .border_color(rgb(BORDER_SUBTLE))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .pb_2()
+                    .border_b_1()
+                    .border_color(rgb(BORDER_SUBTLE))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(TEXT_PRIMARY))
+                                    .child(crate::state::SetupMeta::category_title(category)),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child(format!("{installed_count}/{total_count}")),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("cat-toggle-{category}")))
+                            .px_2()
+                            .py(px(2.))
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .text_xs()
+                            .bg(if all_selected {
+                                rgb(BG_ROW_SELECTED)
+                            } else {
+                                rgb(BG_CANVAS)
+                            })
+                            .text_color(if all_selected {
+                                rgb(ACCENT_AMBER)
+                            } else {
+                                rgb(TEXT_MUTED)
+                            })
+                            .hover(|s| s.text_color(rgb(ACCENT_AMBER)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.state.toggle_setup_category(&cat_owned);
+                                cx.notify();
+                            }))
+                            .child(if all_selected { "None" } else { "All" }),
+                    ),
+            )
+            .child(rows)
+    }
+
+    fn render_setup_detail_bar(&self) -> Div {
+        let setup_mod = self.state.module(GuiModule::Setup);
+        let text = if let Some(item) = setup_mod.selected_item() {
+            if let Some(app) = self.state.setup_meta.apps.get(&item.id) {
+                let cmd = item
+                    .remediation
+                    .as_deref()
+                    .unwrap_or("Already installed on this Mac");
+                format!("{} — {}  ·  {}", app.name, app.description, cmd)
+            } else {
+                format!("{} — {}", item.label, item.message)
+            }
+        } else {
+            "Click any app to toggle selection, click a category 'All' button, or choose a preset above."
+                .into()
+        };
+
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .px_6()
+            .py_2()
+            .bg(rgb(BG_SIDEBAR))
+            .border_t_1()
+            .border_color(rgb(BORDER_SUBTLE))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(TEXT_MUTED))
+                    .min_w_0()
+                    .child(text),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .text_color(rgb(TEXT_DIM))
+                    .child("● Green dot = FOSS"),
+            )
+    }
 }
 
 impl Render for KayraApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let is_overview = self.state.active_module == GuiModule::Overview;
+        let active = self.state.active_module;
 
         let mut main_area = div()
             .flex()
@@ -2015,8 +2697,10 @@ impl Render for KayraApp {
             .min_w_0()
             .child(self.render_header(cx));
 
-        if is_overview {
+        if active == GuiModule::Overview {
             main_area = main_area.child(self.render_overview(cx));
+        } else if active == GuiModule::Setup {
+            main_area = main_area.child(self.render_setup_workspace(cx));
         } else {
             main_area = main_area.child(self.render_module_toolbar(cx)).child(
                 div()
